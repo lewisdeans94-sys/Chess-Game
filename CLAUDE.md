@@ -22,7 +22,7 @@ npm run test:watch
 npm run typecheck   # app tsconfig + engine no-DOM tsconfig
 npm run build       # typecheck + production build
 npm run bench       # AI search speed (nodes, ms, nodes/s) on a few positions
-npm run dev         # dev server, exposed on the LAN (--host)
+npm run dev         # dev server, exposed on the LAN (--host): open the printed Network URL on a phone
 ```
 
 Run `npm test` and `npm run typecheck` after every change and fix failures before moving on.
@@ -34,8 +34,8 @@ src/
   engine/    pure TypeScript, no DOM: board, move generation, abilities, check/mate, gold, run state
   ai/        minimax + evaluation, runs in a Web Worker, uses engine/ + content/
   content/   data: abilities, rarities, capture gold (Phase 2); relics, modifiers, bosses, armies later
-  run/       run flow: acts, battle generation, shop, rewards, interest, save/load  (Phase 5)
-  ui/        rendering, input, animations, shop and menus                         (Phase 4)
+  run/       run flow: skirmish generation (Phase 4); acts, shop, rewards, interest, save/load (Phase 5)
+  ui/        React: menu, battle screen, SVG board, animation queue
   theme/     palettes, backgrounds, piece SVGs per act                             (Phase 8)
 docs/
   DESIGN.md     the design doc (source of truth for rules and content)
@@ -80,6 +80,20 @@ docs/
 | `worker.ts`, `client.ts` | Web Worker entry and `createAiClient()` (promise API, same-thread fallback). These two use worker/DOM types. |
 | `index.ts` | Public AI API. |
 
+### Run and UI modules
+
+| File | Role |
+| --- | --- |
+| `run/skirmish.ts` | `createSkirmish({ act, seed, playerAbilities, boss })`: one seeded random battle with tiered fairness checks. |
+| `content/armies.ts` | Board size per act, enemy army sizes and piece odds, default starting army, army caps. |
+| `ui/App.tsx` | Menu (act, starting abilities, seed) and settings persistence. |
+| `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker. |
+| `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |
+| `ui/battle/view.ts` | Pure: board view model updated event by event; event durations. |
+| `ui/battle/describe.ts` | Pure: battle-log text for events and statuses. |
+| `ui/battle/Board.tsx`, `BattleScreen.tsx` | SVG board (tap, long-press/right-click info) and the panel (HUD, prompts, ability actions, log, settings). |
+| `ui/styles.css` | Placeholder theme tokens (dark default, light variant), layout, effects, reduced-motion rules. |
+
 ## Coding conventions
 
 - **Engine purity.** `src/engine` never imports DOM, React, `ui/`, `run/` or browser APIs.
@@ -113,7 +127,7 @@ Each phase ends with something playable and tested before the next begins.
 1. **Rules engine** (done): any board size, standard moves, check/mate, promotion, seeded RNG, events.
 2. **Ability system** (done): hook-based ability framework, all 36 abilities as data, each with tests including check/mate interactions.
 3. **AI** (done): minimax with alpha-beta in a Web Worker, evaluation, difficulty dials (depth, blunder chance), ≤ 1 s/move.
-4. **Playable battle (placeholder art):** tap-to-move UI on desktop and mobile, one random skirmish vs the AI, simple animation queue.
+4. **Playable battle (placeholder art)** (done): tap-to-move UI on desktop and mobile, one random skirmish vs the AI, simple animation queue.
 5. **Run loop:** acts, battle generation (layouts, blocked/hazard squares), gold, interest, shop, recruitment, rewards, auto-save.
 6. **Content:** relics, enemy modifiers, the three bosses.
 7. **Meta-progression:** Embers, unlocks, starting armies, difficulty tiers.
@@ -121,18 +135,16 @@ Each phase ends with something playable and tested before the next begins.
 9. **Packaging:** PWA polish, then Tauri and Capacitor builds.
 10. **Later:** online multiplayer using the engine as server authority.
 
-## Notes for Phase 4 (playable battle)
+## Notes for Phase 5 (run loop)
 
-- Get the AI's move with `createAiClient().chooseMove(state, searchOptionsFor(state, difficultyFor(act)))`, then
-  apply it with `makeMove` (or `applyMove` with the same fields) on the UI thread. Wait for the player's animation
-  queue to finish before asking.
-- Moves where the piece stays put (`to === from`: Archer, Battering Ram, Necromancer, Time Warp, Royal Decree) need
-  an "ability action" affordance, not a destination tap. `target`, `capture` and `riders` choices need a second tap.
-- `MoveRequest` mirrors these fields. `applyMove` picks the base move when the request names no ability, auto-picks a
-  rider choice when there's only one option (or "none" is allowed), and otherwise returns a reason to show.
-- Search speed: about 0.2 s for depth 4 on the 8×8 opening and about 0.5 s for depth 3 in a dense 8×8 middlegame on the
-  dev container (`npm run bench`). Phones are slower; the time limit keeps moves at 1 s or less by settling for a
-  shallower depth.
-- Engine fast paths to keep correct: `isInCheck` looks outward from the king for base attacks and only fully
-  generates moves for attackers holding abilities. `src/content/check-equivalence.test.ts` checks it against the
-  generic definition in random games with random abilities.
+- `createSkirmish` is the seed of battle generation. Extend it with blocked and hazard squares, the act's battle count and
+  boss battles, and the run's real army (with abilities carried over and `resetForBattle` applied).
+  Hazards need defining in the engine (terrain is already in state).
+- Layout fairness is tiered (`fairnessTier`): 'full' is rare in two packed ranks, 'noCapture' is typical, and 'basic'
+  happens about 10% of the time. Phase 5 should improve on this (e.g. placing pawns in front and retrying) and add the
+  design's "no immediate forced loss" check.
+- Gold during a battle is in `state.gold.white`; battle-win gold, interest and the shop live in the run layer. Buying
+  mid-battle costs the turn: model it as an action that passes the turn (the engine has `passTurn` internally).
+- Auto-save after every move and purchase: game state is plain JSON (IndexedDB).
+- Browser checks were done with ad-hoc Playwright scripts (not committed): desktop 1280×800, iPhone 13 and Pixel 7,
+  covering full games at Instant speed, Royal Decree through the UI, long-press info and no horizontal overflow.

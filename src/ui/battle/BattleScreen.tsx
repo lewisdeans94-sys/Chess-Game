@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState } from 'react';
+import { RARITIES } from '../../content';
+import { getAbility, isReady, squareName, type AbilityInstance, type GameState, type PieceType } from '../../engine';
+import { Board } from './Board';
+import { statusText } from './describe';
+import { useBattle, type BattleConfig } from './useBattle';
+import type { AnimationSpeed } from './view';
+
+export interface Settings {
+  speed: AnimationSpeed;
+  reducedMotion: boolean;
+}
+
+const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
+
+function abilityState(a: AbilityInstance): string {
+  const def = getAbility(a.id);
+  if (isReady(a, def)) return 'Ready';
+  if (def.limit?.kind === 'cooldown') return `Recharging (${a.cooldown})`;
+  return def.limit?.kind === 'oncePerRun' ? 'Used this run' : 'Used this battle';
+}
+
+function AbilityList({ abilities }: { abilities: AbilityInstance[] }) {
+  if (abilities.length === 0) return <p className="muted">No abilities.</p>;
+  return (
+    <ul className="ability-list">
+      {abilities.map((a) => {
+        const def = getAbility(a.id);
+        return (
+          <li key={a.id}>
+            <span className="badge-dot" style={{ background: RARITIES[def.rarity].glow }} aria-hidden />
+            <strong>{def.name}</strong> <span className="muted">· {def.rarity} · {abilityState(a)}</span>
+            <div className="ability-desc">{def.description}</div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function turnLine(game: GameState, phase: string): string {
+  if (phase === 'over') return statusText(game.status);
+  if (phase === 'ai') return 'Enemy is thinking…';
+  if (phase === 'animating') return 'Tap to skip';
+  if (game.decree?.side === 'white') return game.decree.stage === 'first' ? 'Royal Decree: first of two moves' : 'Royal Decree: bonus move (can’t mate)';
+  return 'Your move';
+}
+
+export function BattleScreen({
+  config,
+  settings,
+  onSettings,
+  onMenu,
+  onNew,
+}: {
+  config: BattleConfig;
+  settings: Settings;
+  onSettings(s: Settings): void;
+  onMenu(): void;
+  onNew(): BattleConfig;
+}) {
+  const b = useBattle(config, settings.speed);
+  const [infoSquare, setInfoSquare] = useState<number | null>(null);
+  const logRef = useRef<HTMLOListElement>(null);
+
+  // Keep the newest log line visible by scrolling the log box itself (never the page, which would
+  // push the board off-screen on phones).
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [b.log]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  const infoPiece = infoSquare !== null ? b.game.pieces[b.game.squares[infoSquare] ?? ''] : undefined;
+  const selectedPiece = b.selected ? b.game.pieces[b.selected] : undefined;
+  const q = b.question;
+
+  return (
+    <div
+      className={`battle${settings.reducedMotion ? ' reduced-motion' : ''}${settings.speed === 'instant' ? ' instant' : ''}`}
+      onPointerDownCapture={() => {
+        if (b.phase === 'animating') b.skip();
+      }}
+    >
+      <section className="board-area">
+        <div className="board-wrap">
+          <Board
+            game={b.game}
+            view={b.view}
+            selected={b.selected}
+            highlights={b.highlights}
+            lastMove={b.lastMove}
+            effects={b.effects}
+            onTap={(sq) => {
+              setInfoSquare(null);
+              b.tap(sq);
+            }}
+            onInfo={(sq) => setInfoSquare(b.game.squares[sq] ? sq : null)}
+          />
+          <div className="toasts" aria-live="polite">
+            {b.toasts.map((t) => (
+              <div key={t.id} className="toast" style={{ borderColor: t.color, color: t.color }}>
+                {t.text}
+              </div>
+            ))}
+          </div>
+          {b.phase === 'over' && (
+            <div className="overlay" role="dialog" aria-label="Battle over">
+              <h2>{b.game.status.kind === 'win' ? (b.game.status.winner === 'white' ? 'Victory' : 'Defeat') : 'Draw'}</h2>
+              <p>{statusText(b.game.status).split(': ')[1]}</p>
+              <p className="overlay-sub">Gold earned: {b.game.gold.white}g</p>
+              <div className="row">
+                <button type="button" onClick={() => b.restart(onNew())}>New skirmish</button>
+                <button type="button" onClick={() => b.restart(b.config)}>Retry this one</button>
+                <button type="button" onClick={onMenu}>Menu</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <aside className="panel">
+        <div className="hud">
+          <div className="hud-turn" data-testid="turn">{turnLine(b.game, b.phase)}</div>
+          <div className="hud-gold" aria-label="Your gold">
+            <span className="coin" aria-hidden />
+            {b.shownGold}g
+          </div>
+        </div>
+
+        {q && (
+          <div className="prompt" data-testid="prompt">
+            <p>{q.prompt}</p>
+            <div className="row wrap">
+              {q.kind === 'ability' &&
+                q.options.map((o) => (
+                  <button type="button" key={o.ability ?? 'base'} onClick={() => b.respond({ kind: 'ability', ability: o.ability })}>
+                    {o.label}
+                  </button>
+                ))}
+              {q.kind === 'promotion' &&
+                q.options.map((p) => (
+                  <button type="button" key={p} onClick={() => b.respond({ kind: 'promotion', piece: p })}>
+                    {PIECE_LABEL[p]}
+                  </button>
+                ))}
+              {q.kind === 'square' && q.allowNone && (
+                <button type="button" onClick={() => b.respond({ kind: 'square', field: q.field, square: null })}>
+                  Skip
+                </button>
+              )}
+              <button type="button" className="ghost" onClick={b.cancel}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!q && selectedPiece && b.phase === 'player' && (
+          <div className="selected-info">
+            <h3>
+              Your {PIECE_LABEL[selectedPiece.type].toLowerCase()} on {squareName(b.game, selectedPiece.square)}
+            </h3>
+            {b.actions.size > 0 && (
+              <div className="row wrap" role="group" aria-label="Ability actions">
+                {[...b.actions.keys()].map((id) => {
+                  const def = getAbility(id);
+                  return (
+                    <button type="button" key={id} className="action" style={{ borderColor: RARITIES[def.rarity].glow }} onClick={() => b.triggerAction(id)}>
+                      {def.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <AbilityList abilities={selectedPiece.abilities} />
+            {b.highlights.viaAbility.size > 0 && <p className="muted small legend">Blue rings are squares only an ability can reach.</p>}
+          </div>
+        )}
+
+        {infoPiece && (
+          <div className="info" role="dialog" aria-label="Piece info">
+            <div className="row spread">
+              <h3>
+                {infoPiece.side === 'white' ? 'Your' : 'Enemy'} {PIECE_LABEL[infoPiece.type].toLowerCase()} · {squareName(b.game, infoPiece.square)}
+              </h3>
+              <button type="button" className="ghost" onClick={() => setInfoSquare(null)} aria-label="Close">
+                ✕
+              </button>
+            </div>
+            <AbilityList abilities={infoPiece.abilities} />
+          </div>
+        )}
+
+        {!q && !selectedPiece && !infoPiece && b.phase === 'player' && (
+          <p className="muted hint">Tap a piece to see its moves. Long-press (or right-click) any piece to read its abilities.</p>
+        )}
+
+        <ol className="log" ref={logRef} aria-label="Battle log">
+          {b.log.map((l) => (
+            <li key={l.id} className={`log-${l.side}`}>
+              {l.text}
+            </li>
+          ))}
+        </ol>
+
+        <div className="settings">
+          <div className="row wrap" role="group" aria-label="Animation speed">
+            {([1, 2, 'instant'] as const).map((s) => (
+              <button type="button" key={String(s)} className={settings.speed === s ? 'on' : ''} onClick={() => onSettings({ ...settings, speed: s })}>
+                {s === 'instant' ? 'Instant' : `${s}×`}
+              </button>
+            ))}
+            <label className="toggle">
+              <input type="checkbox" checked={settings.reducedMotion} onChange={(e) => onSettings({ ...settings, reducedMotion: e.target.checked })} />
+              Reduced motion
+            </label>
+          </div>
+          <div className="row wrap">
+            <button type="button" onClick={() => b.restart(onNew())}>New skirmish</button>
+            <button type="button" className="ghost" onClick={onMenu}>Menu</button>
+          </div>
+          <p className="muted small">
+            Act {b.config.act}
+            {b.config.boss ? ' boss' : ''} · seed {b.config.seed} {b.aiInfo && `· ${b.aiInfo}`}
+          </p>
+        </div>
+      </aside>
+    </div>
+  );
+}

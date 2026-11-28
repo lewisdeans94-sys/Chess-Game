@@ -136,3 +136,24 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   and × 4 when spent. Threats are weighted by the victim's capture gold, matching the design's "gold-weighted threats".
 - **Enemy ability rarity caps** per tier are recorded in `src/content/difficulty.ts` for battle generation (Phase 5)
   to use; the AI itself plays whatever abilities its pieces have.
+
+## Phase 4: playable battle
+
+- **Skirmish setup:** the act's board size, the design's default starting army, and an enemy army rolled from
+  `ENEMY_PIECE_WEIGHTS` within the act's size range (queens only from Act 2). Both sides are placed at random in their
+  back two ranks. Enemies get random abilities from Act 2 (1 in Act 2, 2 in Act 3) within the act's rarity cap.
+- **"Every piece with at least one legal move"** can't usually be met with armies packed into two ranks (even
+  standard chess fails it). It's treated as the best tier of a tiered check: try for it, then accept "nobody can
+  capture on move one", then the basic "no king in check, both sides can move".
+- **Starting abilities for testing:** the menu can hand the player 0–5 random abilities until the shop exists.
+- **Placeholder pieces** are Unicode chess glyphs with a text-presentation selector, so iOS doesn't render them as
+  emoji. Ability badges are dots in the rarity's glow colour (dimmed once spent).
+- **Choosing moves:** tap a piece, then a highlighted square. Abilities that act without moving (Archer, Battering
+  Ram, Necromancer, Time Warp, Royal Decree) appear as buttons for the selected piece. Follow-up questions appear only
+  when there is a real choice (which ability, promotion piece, target, Double Strike step with Skip, Chain Lightning
+  target). Squares reachable only through an ability get a hollow blue ring.
+- **Animation:** events play one at a time. A tap anywhere skips the rest of the current move's animation (rather than
+  one event per tap). The 1×, 2× and Instant settings and reduced motion are saved locally. Reduced motion follows the
+  OS setting by default and swaps glides for fades.
+- **AI pacing:** the AI's move is shown after at least 350 ms of "thinking" (unless the speed is Instant), so replies
+  don't feel instantaneous. The AI's move is matched against the position's legal moves before it's played.
