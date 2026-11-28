@@ -413,7 +413,7 @@ function resolveDefault(d: Draft, move: Move): void {
  * Apply a move with no legality check and no status bookkeeping: returns the next state and
  * the ordered events. Never mutates its input.
  */
-export function resolveMove(state: GameState, move: Move): { state: GameState; events: GameEvent[] } {
+export function resolveMove(state: GameState, move: Move, opts: { startTurn?: boolean } = {}): { state: GameState; events: GameEvent[] } {
   const mover = state.pieces[move.pieceId];
   if (!mover) throw new Error(`No piece "${move.pieceId}"`);
   const d = new Draft(state, mover.side);
@@ -474,7 +474,8 @@ export function resolveMove(state: GameState, move: Move): { state: GameState; e
   };
   const key = positionKey(next);
   next.positionHistory = d.irreversible ? [key] : [...state.positionHistory, key];
-  if (keepTurn) return { state: next, events: d.events };
+  // Turn-start effects (side-wide hooks) belong to the next turn, so legality checks skip them.
+  if (keepTurn || opts.startTurn === false) return { state: next, events: d.events };
   const started = beginTurn(next);
   return { state: started.state, events: [...d.events, ...started.events] };
 }

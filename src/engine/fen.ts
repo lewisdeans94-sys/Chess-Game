@@ -105,6 +105,7 @@ export function fromFen(fen: string, extra: FenExtras = {}): GameState {
     ...(extra.rng ? { rng: extra.rng } : {}),
     ...(extra.rules ? { rules: extra.rules } : {}),
     ...(extra.gold ? { gold: extra.gold } : {}),
+    ...(extra.sideAbilities ? { sideAbilities: extra.sideAbilities } : {}),
   });
 }
 

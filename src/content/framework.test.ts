@@ -11,7 +11,7 @@ import {
   resetForBattle,
   type GameState,
 } from '../engine';
-import { ABILITIES, RARITIES, RARITY_ORDER, withContentRules } from './index';
+import { ABILITIES, RARITIES, RARITY_ORDER, SIDE_ABILITIES, withContentRules } from './index';
 import { idAt, play, playAll, pos } from './testing';
 
 describe('ability content', () => {
@@ -27,8 +27,13 @@ describe('ability content', () => {
     for (const a of ABILITIES) expect(a.price).toBe(RARITIES[a.rarity].price);
   });
 
-  it('registers with the engine on import', () => {
-    expect(registeredAbilities().map((a) => a.id).sort()).toEqual(ABILITIES.map((a) => a.id).sort());
+  it('registers with the engine on import (shop abilities plus side-wide ones)', () => {
+    expect(registeredAbilities().map((a) => a.id).sort()).toEqual([...ABILITIES, ...SIDE_ABILITIES].map((a) => a.id).sort());
+  });
+
+  it('keeps side-wide abilities (relics, modifiers, bosses) out of the shop pool', () => {
+    const shopIds = new Set(ABILITIES.map((a) => a.id));
+    for (const s of SIDE_ABILITIES) expect(shopIds.has(s.id)).toBe(false);
   });
 
   it('shop odds add up to 100%', () => {

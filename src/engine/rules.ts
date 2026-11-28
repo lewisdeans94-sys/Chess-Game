@@ -2,7 +2,7 @@ import { abilityIndex, effectiveAbilities, getAbility, isReady, MAX_ABILITIES_PE
 import { inBounds, kingsOf, MAX_BOARD_SIZE, otherSide, parseSquare, pieceAt, piecesInBoardOrder, positionKey, squareName } from './board';
 import { generatePieceMoves, isInCheck, pseudoLegalMoves } from './movegen';
 import { PIECE_VALUE } from './pieces';
-import { applyEffects, passTurn, resolveMove } from './resolve';
+import { applyEffects, beginTurn, passTurn, resolveMove } from './resolve';
 import { seedRng } from './rng';
 import type {
   AbilityId,
@@ -168,8 +168,20 @@ function opponentIsMated(after: GameState): boolean {
   return !hasAnyLegalMove(after) && isInCheck(after, after.turn);
 }
 
+/** The position right after a move, before the next turn's start-of-turn effects: what legality is judged on. */
+function afterMoveOnly(state: GameState, move: Move): GameState {
+  return resolveMove(state, move, { startTurn: false }).state;
+}
+
 function isLegalFor(state: GameState, move: Move, side: Side): boolean {
-  return isLegalResult(state, move, side, applyMoveRaw(state, move));
+  return isLegalResult(state, move, side, afterMoveOnly(state, move));
+}
+
+/** Finish a legally-checked position: start the next turn (if it passed) and apply turn-flow rules. */
+function completeChild(state: GameState, after: GameState): GameState {
+  const started = after.turn !== state.turn ? beginTurn(after).state : after;
+  const needsFlow = (started.decree !== null && started.decree.stage === 'second') || kingsOf(started, started.turn).some((k) => effectiveAbilities(started, k).length > 0);
+  return needsFlow ? afterTurnFlow(started, []) : started;
 }
 
 function isLegalResult(state: GameState, move: Move, side: Side, after: GameState): boolean {
@@ -323,11 +335,9 @@ function afterTurnFlow(resolved: GameState, events: GameEvent[]): GameState {
  * illegal. Lets a search test legality lazily, only for the moves it actually explores.
  */
 export function legalChild(state: GameState, move: Move): GameState | null {
-  const side = state.turn;
-  const after = applyMoveRaw(state, move);
-  if (!isLegalResult(state, move, side, after)) return null;
-  const needsFlow = (after.decree !== null && after.decree.stage === 'second') || kingsOf(after, after.turn).some((k) => effectiveAbilities(after, k).length > 0);
-  return needsFlow ? afterTurnFlow(after, []) : after;
+  const after = afterMoveOnly(state, move);
+  if (!isLegalResult(state, move, state.turn, after)) return null;
+  return completeChild(state, after);
 }
 
 /**
@@ -342,10 +352,9 @@ export function legalSuccessors(state: GameState, filter?: (move: Move) => boole
   const out: { move: Move; state: GameState }[] = [];
   for (const move of pseudoLegalMoves(state, side)) {
     if (filter && !filter(move)) continue;
-    const after = applyMoveRaw(state, move);
+    const after = afterMoveOnly(state, move);
     if (!isLegalResult(state, move, side, after)) continue;
-    const needsFlow = (after.decree !== null && after.decree.stage === 'second') || kingsOf(after, after.turn).some((k) => effectiveAbilities(after, k).length > 0);
-    out.push({ move, state: needsFlow ? afterTurnFlow(after, []) : after });
+    out.push({ move, state: completeChild(state, after) });
   }
   return out;
 }
