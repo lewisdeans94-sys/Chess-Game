@@ -378,16 +378,15 @@ button.action {
 
 /* ---------- Placeholder effects ---------- */
 .fx-float {
+  font-family: var(--pixel-font);
   font-size: 0.32px;
-  font-weight: 800;
+  font-weight: 700;
   paint-order: stroke;
   stroke: rgba(0, 0, 0, 0.5);
   stroke-width: 0.04px;
   animation: float-up 900ms ease-out forwards;
 }
 .fx-ring {
-  fill: none;
-  stroke-width: 0.07;
   transform-box: fill-box;
   transform-origin: center;
   animation: ring 700ms ease-out forwards;
@@ -497,6 +496,41 @@ button.action {
   }
 }
 
+.fx-shard {
+  animation: shard 520ms steps(6) forwards;
+}
+.fx-item {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: item-pop 1000ms ease-out forwards;
+}
+@keyframes shard {
+  to {
+    transform: translate(var(--dx), var(--dy));
+    opacity: 0;
+  }
+}
+@keyframes item-pop {
+  0% {
+    transform: translateY(0.2px) scale(0.4);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(-0.05px) scale(1.15);
+    opacity: 1;
+  }
+  30% {
+    transform: translateY(0) scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-0.45px) scale(1);
+    opacity: 0;
+  }
+}
+
 /* ---------- Motion settings ---------- */
 /* Reduced motion: movement becomes quick fades; nothing slides, scales or pulses. */
 .reduced-motion .piece {
@@ -506,6 +540,8 @@ button.action {
 .reduced-motion .fx-ring,
 .reduced-motion .fx-burst,
 .reduced-motion .fx-float,
+.reduced-motion .fx-shard,
+.reduced-motion .fx-item,
 .reduced-motion .sq-check,
 .reduced-motion .sq-ask,
 .reduced-motion .piece.arriving .piece-body {
@@ -1193,4 +1229,138 @@ button:disabled {
 }
 .army-piece.on .army-abilities {
   color: #3a2a1a;
+}
+
+/* ---------- Act backdrop and ambient motion ---------- */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.backdrop canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.backdrop-tint {
+  position: absolute;
+  inset: 0;
+  opacity: 0.22;
+  mix-blend-mode: color;
+}
+.ambient span {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+}
+.ambient .leaf {
+  top: -4% !important;
+  width: 8px;
+  height: 4px;
+  box-shadow: 4px 4px 0 0 currentColor;
+  animation: leaf-fall linear infinite;
+  animation-timing-function: steps(60);
+  opacity: 0.85;
+}
+.ambient .firefly {
+  animation: firefly ease-in-out infinite;
+  box-shadow: 0 0 6px 2px rgba(244, 241, 154, 0.55);
+}
+.ambient .star {
+  animation: twinkle steps(3) infinite;
+}
+@keyframes leaf-fall {
+  from {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(28px, 28vh);
+  }
+  50% {
+    transform: translate(-8px, 56vh);
+  }
+  75% {
+    transform: translate(32px, 84vh);
+  }
+  to {
+    transform: translate(12px, 112vh);
+  }
+}
+@keyframes firefly {
+  0%,
+  100% {
+    transform: translate(0, 0);
+    opacity: 0.15;
+  }
+  30% {
+    transform: translate(16px, -12px);
+    opacity: 1;
+  }
+  60% {
+    transform: translate(-10px, -24px);
+    opacity: 0.4;
+  }
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient .leaf,
+  .ambient .firefly {
+    display: none;
+  }
+  .ambient .star {
+    animation: none;
+  }
+}
+.reduced-motion ~ .backdrop .ambient .leaf,
+.reduced-motion ~ .backdrop .ambient .firefly {
+  display: none;
+}
+
+/* Screens drawn over an act backdrop always use the dark tokens, whatever the system theme. */
+.scene {
+  color-scheme: dark;
+  --bg: #221b30;
+  --panel: rgba(38, 30, 54, 0.9);
+  --panel-2: rgba(58, 48, 81, 0.92);
+  --text: #f6ead7;
+  --muted: #c4b9d6;
+  --sq-dest: rgba(46, 38, 65, 0.45);
+  color: var(--text);
+}
+.stage-title,
+.scene h2 {
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+/* The backdrop sits at z-index -1, under in-flow backgrounds, so the page itself must be transparent. */
+html:has(.backdrop) {
+  background: #160f1f;
+}
+html:has(.backdrop) body,
+html:has(.backdrop) #root {
+  background: transparent;
+}
+/* Text never sits straight on the sky: panels and screens get a dark translucent plate. */
+.scene .panel,
+.screen.scene,
+.menu.scene {
+  background: rgba(22, 15, 31, 0.78);
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 3px rgba(26, 18, 32, 0.6);
+}
+.scene .panel {
+  padding: 12px;
+}
+.screen.scene,
+.menu.scene {
+  margin-block: 16px;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RARITIES } from '../../content';
 import { getAbility, isReady, squareName, type AbilityInstance, type GameState, type PieceType } from '../../engine';
+import { Backdrop } from '../Backdrop';
 import { Modal } from '../Modal';
 import { PixelItem } from '../PixelArt';
 import { Board, PieceIcon } from './Board';
@@ -90,9 +91,11 @@ export interface BattleScreenProps {
   /** Extra settings-row buttons (quick play's "New skirmish"). */
   renderActions?(b: BattleController): ReactNode;
   onStateChange?(state: BattleSource['state']): void;
+  /** Boss colour washed over the scene. */
+  tint?: string | undefined;
 }
 
-export function BattleScreen({ source, settings, onSettings, onMenu, title, footnote, renderOver, renderExtra, renderActions, onStateChange }: BattleScreenProps) {
+export function BattleScreen({ source, settings, onSettings, onMenu, title, footnote, renderOver, renderExtra, renderActions, onStateChange, tint }: BattleScreenProps) {
   const b = useBattle(source, settings.speed, onStateChange ? { onStateChange } : {});
   const [infoSquare, setInfoSquare] = useState<number | null>(null);
   const logRef = useRef<HTMLOListElement>(null);
@@ -122,8 +125,9 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
   const q = b.question;
 
   return (
+    <>
     <div
-      className={`battle${settings.reducedMotion ? ' reduced-motion' : ''}${settings.speed === 'instant' ? ' instant' : ''}`}
+      className={`battle scene${settings.reducedMotion ? ' reduced-motion' : ''}${settings.speed === 'instant' ? ' instant' : ''}`}
       onPointerDownCapture={() => {
         if (b.phase === 'animating') b.skip();
       }}
@@ -297,5 +301,7 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
         </div>
       </aside>
     </div>
+    <Backdrop act={source.act} tint={tint} />
+    </>
   );
 }

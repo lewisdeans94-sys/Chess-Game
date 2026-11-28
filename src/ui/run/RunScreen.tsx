@@ -26,6 +26,7 @@ import {
 } from '../../run/run';
 import { BattleScreen, type BattleController, type Settings } from '../battle/BattleScreen';
 import { Card } from '../cards/Card';
+import { Backdrop } from '../Backdrop';
 import { Modal } from '../Modal';
 import { Paths, PieceLayers, pieceLayers, PixelPiece } from '../PixelArt';
 import { iconPixels } from '../../theme';
@@ -175,6 +176,7 @@ function RunBattle({
   return (
     <BattleScreen
       key={battle.seed}
+      tint={boss?.tint}
       source={source}
       settings={settings}
       onSettings={onSettings}
@@ -331,7 +333,8 @@ function RewardScreen({ run, onChoose, onSkip, message }: { run: RunState; onCho
   const [confirmSkip, setConfirmSkip] = useState(false);
   const full = run.army.length >= armyCap(run);
   return (
-    <main className="screen">
+    <main className="screen scene">
+      <Backdrop act={run.act} />
       {run.lastBattle && <BattleSummaryCard summary={run.lastBattle} />}
       <RelicBar relics={run.relics} />
       <Modal title="Choose a reward" subtitle={run.lastBattle?.boss ? 'Boss defeated! Take one relic.' : 'Battle won! Take one.'} className="modal-wide">
@@ -375,7 +378,8 @@ function CampScreen({ run, act, message, onExit }: { run: RunState; act(res: Run
   const [targetUid, setTargetUid] = useState<number | null>(null);
   const target = run.army.find((p) => p.uid === targetUid) ?? null;
   return (
-    <main className="screen camp">
+    <main className="screen camp scene">
+      <Backdrop act={run.act} />
       <header className="row spread wrap">
         <div>
           <h2>Camp</h2>

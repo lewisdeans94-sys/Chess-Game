@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Backdrop } from './Backdrop';
 import '../content';
 import type { Act } from '../content';
 import { awardRun, newProfile, rememberSetup, runOptions, type AwardResult, type ProfileState, type RunSetup as RunSetupChoice } from '../meta/profile';
@@ -133,7 +134,8 @@ export function App() {
   }
 
   return (
-    <main className="menu">
+    <main className="menu scene">
+      <Backdrop act={1} />
       <h1>Roguelike Chess</h1>
       <p className="muted">Three acts of short battles. Captures earn gold; gold buys abilities that bend the rules.</p>
 

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { getAbility, isReady, type GameState, type PieceType, type Square } from '../../engine';
 import { ACT_THEMES, SQUARE_PIXELS, type ActNumber } from '../../theme';
-import { PieceLayers, pieceLayers, PixelPiece } from '../PixelArt';
+import { itemPaths, Paths, PieceLayers, pieceLayers, PixelPiece } from '../PixelArt';
 import type { Effect } from './useBattle';
 import type { View, ViewPiece } from './view';
 
@@ -184,7 +184,7 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
       <g className="pieces">{pieces}</g>
       <g className="effects" pointerEvents="none">
         {effects.map((fx) => (
-          <EffectMark key={fx.id} effect={fx} at={fx.square === null ? null : pos(fx.square)} w={w} h={h} />
+          <EffectMark key={fx.id} effect={fx} at={fx.square === null ? null : pos(fx.square)} w={w} h={h} act={act} />
         ))}
       </g>
     </svg>
@@ -206,7 +206,19 @@ function PixelPieceOnBoard({ piece, at, act }: { piece: ViewPiece; at: { x: numb
   );
 }
 
-function EffectMark({ effect, at, w, h }: { effect: Effect; at: { x: number; y: number } | null; w: number; h: number }) {
+/** Directions for capture shards, in sprite pixels. */
+const SHARDS = [
+  [-7, -9],
+  [6, -10],
+  [10, -2],
+  [-10, -1],
+  [-6, 7],
+  [7, 8],
+  [0, -12],
+  [1, 10],
+] as const;
+
+function EffectMark({ effect, at, w, h, act }: { effect: Effect; at: { x: number; y: number } | null; w: number; h: number; act: ActNumber }) {
   if (effect.kind === 'flash' || !at) return <rect x={0} y={0} width={w} height={h} className="fx-flash" style={{ fill: effect.color }} />;
   const cx = at.x + 0.5;
   const cy = at.y + 0.5;
@@ -218,9 +230,31 @@ function EffectMark({ effect, at, w, h }: { effect: Effect; at: { x: number; y: 
         </text>
       );
     case 'ring':
-      return <circle cx={cx} cy={cy} r={0.45} className="fx-ring" style={{ stroke: effect.color }} />;
+      return (
+        <g transform={`translate(${at.x} ${at.y}) scale(${PX})`} shapeRendering="crispEdges">
+          <path d="M1 1h16v16h-16zM3 3v12h12v-12z" fillRule="evenodd" className="fx-ring" style={{ fill: effect.color }} />
+        </g>
+      );
     case 'burst':
       return <circle cx={cx} cy={cy} r={0.3} className="fx-burst" style={{ fill: effect.color }} />;
+    case 'shards':
+      return (
+        <g transform={`translate(${at.x} ${at.y}) scale(${PX})`} shapeRendering="crispEdges">
+          {SHARDS.map(([dx, dy], i) => (
+            <rect key={i} x={8} y={8} width={2} height={2} className="fx-shard" style={{ fill: effect.color, '--dx': `${dx}px`, '--dy': `${dy}px` } as CSSProperties} />
+          ))}
+        </g>
+      );
+    case 'item':
+      return effect.abilityId ? (
+        <g transform={`translate(${at.x} ${at.y - 0.35})`}>
+          <g className="fx-item">
+            <g transform={`scale(${PX})`} shapeRendering="crispEdges">
+              <Paths paths={itemPaths(effect.abilityId, act)} />
+            </g>
+          </g>
+        </g>
+      ) : null;
     default:
       return null;
   }

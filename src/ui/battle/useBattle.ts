@@ -35,10 +35,12 @@ export type Phase = 'player' | 'animating' | 'ai' | 'over';
 
 export interface Effect {
   id: number;
-  kind: 'float' | 'ring' | 'burst' | 'flash';
+  /** float: rising text · ring: expanding pixel frame · burst: soft glow · shards: pixel debris · item: an ability's item pops up · flash: whole board */
+  kind: 'float' | 'ring' | 'burst' | 'shards' | 'item' | 'flash';
   square: Square | null;
   text?: string;
   color: string;
+  abilityId?: string;
 }
 
 export interface Toast {
@@ -139,10 +141,20 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
         case 'abilityTriggered': {
           const def = getAbility(e.abilityId);
           const color = RARITIES[def.rarity].glow;
-          addEffect({ kind: 'ring', square: e.square >= 0 ? e.square : squareOf(e.pieceId), color, text: def.name });
+          const at = e.square >= 0 ? e.square : squareOf(e.pieceId);
+          addEffect({ kind: 'ring', square: at, color, text: def.name });
+          addEffect({ kind: 'item', square: at, color, abilityId: e.abilityId });
           addToast(def.name, color);
           break;
         }
+        case 'moved':
+          // Moves only an ability allows (Long Knight, Teleport…) show the item as the piece lands.
+          if (e.ability) addEffect({ kind: 'item', square: e.to, color: RARITIES[getAbility(e.ability).rarity].glow, abilityId: e.ability });
+          break;
+        case 'swapped':
+        case 'pushed':
+          addEffect({ kind: 'item', square: e.type === 'swapped' ? e.to : e.from, color: RARITIES[getAbility(e.abilityId).rarity].glow, abilityId: e.abilityId });
+          break;
         case 'goldEarned':
           if (e.side === 'white') addEffect({ kind: 'float', square: e.square, text: `+${e.amount}g`, color: 'var(--gold)' });
           break;
@@ -150,10 +162,12 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
           if (e.side === 'white') addEffect({ kind: 'float', square: e.square, text: `−${e.amount}g`, color: 'var(--danger)' });
           break;
         case 'captured':
+          addEffect({ kind: 'shards', square: e.square, color: e.side === 'white' ? '#f4e2c4' : '#56698a' });
           addEffect({ kind: 'burst', square: e.square, color: 'var(--capture)' });
           break;
         case 'pieceDestroyed':
-          addEffect({ kind: 'burst', square: e.square, color: 'var(--destroy)' });
+          addEffect({ kind: 'shards', square: e.square, color: e.side === 'white' ? '#f4e2c4' : '#56698a' });
+          addEffect({ kind: 'burst', square: e.square, color: e.cause === 'hazard' ? 'var(--danger)' : 'var(--destroy)' });
           break;
         case 'pieceSpawned':
           addEffect({ kind: 'ring', square: e.square, color: 'var(--spawn)' });

@@ -109,6 +109,7 @@ docs/
 | `ui/App.tsx` | Menu (continue/new run, quick skirmish, seed), settings persistence, quick-play wrapper. |
 | `ui/PixelArt.tsx` | Memoised pixel pieces and items as SVG (`PixelPiece`, `PixelItem`, `PieceLayers`). |
 | `ui/cards/Card.tsx` | `Card` and `AbilityCard`: pixel cards used by the shop, rewards and unlocks (sizes `sm`/`md`). |
+| `ui/Backdrop.tsx` | Act scene behind battle, camp, reward and menu screens: dithered sky, sun/moon, hills, ambient particles, boss tint. |
 | `ui/Modal.tsx` | Centred pop-up for decisions you must make before carrying on (promotion, rewards); no backdrop dismiss. |
 | `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker. |
 | `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |
@@ -166,7 +167,8 @@ Each phase ends with something playable and tested before the next begins.
 
 - Pieces are pixel art (`src/theme`): 16 px sprites, each ability shown as an item or engraving on its piece. The board
   snaps its size so one sprite pixel is a whole number of device pixels; keep any new pixel art on the same grid.
-- Still placeholder: flat CSS panels in `ui/styles.css`, effects as SVG shapes.
+- Each act has its scene (`Backdrop`), boss battles wash it with `BOSSES[].tint`. When an ability fires, its item pops
+  up over the piece (`item` effect); captures shatter into pixel shards. Panels over a scene use dark plates (`.scene`).
   The design wants per-act themes (autumn dusk, twilight, night), boss tints (already in `BOSSES[].tint`), lighting,
   glowing rarity badges, ambient motion and a full per-ability animation set. Put theme data in `src/theme/` so the
   look can change without touching game logic.

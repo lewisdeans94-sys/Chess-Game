@@ -307,3 +307,9 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   Buying is a button under the card ("Buy · 5g"), never a tap on the card itself, because a mid-battle purchase ends
   your turn. Cards in the battle panel are a size smaller; on phones the camp shop uses the small size too, two per row.
 - **Pixel font:** Pixelify Sans (OFL), bundled with the app through `@fontsource`, used on cards and pixel buttons.
+- **Scenes:** battle, camp, reward and menu screens sit over the act's scene (Act 1 dusk with falling leaves, Act 2
+  twilight with fireflies, Act 3 night with stars). Boss battles tint the scene with the boss colour. These screens
+  always use the dark palette, whatever the system theme, and text sits on translucent dark plates. Reduced motion
+  hides the leaves and fireflies and stops the stars twinkling.
+- **Ability feedback:** whenever an ability fires or grants the move just made, its item pops up over the piece,
+  so you can see which ability did what without reading the log.
