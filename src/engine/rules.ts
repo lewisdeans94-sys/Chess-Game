@@ -318,6 +318,8 @@ export interface MoveRequest {
   promotion?: PieceType;
   ability?: AbilityId;
   target?: Square;
+  /** The square being captured, to tell apart actions that capture without moving (Archer). */
+  capture?: Square;
   riders?: Record<AbilityId, Square | null>;
 }
 
@@ -341,11 +343,13 @@ export function applyMove(state: GameState, request: MoveRequest): ActionResult 
   if (request.ability !== undefined) candidates = candidates.filter((m) => m.ability === request.ability);
   else if (candidates.some((m) => m.ability === undefined)) candidates = candidates.filter((m) => m.ability === undefined);
   if (request.target !== undefined) candidates = candidates.filter((m) => m.target === request.target);
+  if (request.capture !== undefined) candidates = candidates.filter((m) => m.capture === request.capture);
   if (candidates.length === 0) {
     return { ok: false, reason: `Illegal move ${squareName(state, request.from)}-${squareName(state, request.to)}` };
   }
   if (new Set(candidates.map((m) => m.ability ?? '')).size > 1) return { ok: false, reason: 'Choose which ability to use' };
   if (new Set(candidates.map((m) => m.target ?? -1)).size > 1) return { ok: false, reason: 'Choose a target' };
+  if (new Set(candidates.map((m) => m.capture ?? -1)).size > 1) return { ok: false, reason: 'Choose what to capture' };
 
   if (candidates.some((m) => m.promotion !== undefined)) {
     if (request.promotion === undefined) return { ok: false, reason: 'Choose a piece to promote to' };
@@ -353,9 +357,19 @@ export function applyMove(state: GameState, request: MoveRequest): ActionResult 
     if (candidates.length === 0) return { ok: false, reason: `Cannot promote to ${request.promotion}` };
   }
 
-  candidates = candidates.filter((m) =>
-    Object.entries(m.riders ?? {}).every(([id, choice]) => (request.riders?.[id] ?? null) === choice),
-  );
+  // Rider choices: use the requested one; if none was given, take "no choice" when allowed,
+  // or the only option when there is just one.
+  const riderIds = new Set(candidates.flatMap((m) => Object.keys(m.riders ?? {})));
+  for (const id of riderIds) {
+    const requested = request.riders && id in request.riders ? request.riders[id] : undefined;
+    const options = new Set(candidates.map((m) => m.riders?.[id] ?? null));
+    let pick: Square | null;
+    if (requested !== undefined) pick = requested;
+    else if (options.has(null)) pick = null;
+    else if (options.size === 1) pick = [...options][0] ?? null;
+    else return { ok: false, reason: `Choose a target for ${getAbility(id).name}` };
+    candidates = candidates.filter((m) => (m.riders?.[id] ?? null) === pick);
+  }
   const chosen = candidates[0];
   if (!chosen) return { ok: false, reason: 'Choose how the ability resolves' };
   return { ok: true, ...makeMove(state, chosen) };

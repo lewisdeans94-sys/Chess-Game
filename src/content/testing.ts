@@ -54,7 +54,7 @@ const PROMO: Record<string, PieceType> = { q: 'queen', r: 'rook', b: 'bishop', n
 export function play(
   state: GameState,
   uci: string,
-  extra: { ability?: AbilityId; target?: string; riders?: Record<AbilityId, string | null> } = {},
+  extra: { ability?: AbilityId; target?: string; capture?: string; riders?: Record<AbilityId, string | null> } = {},
 ): ActionSuccess {
   const m = /^([a-z]\d+)([a-z]\d+)([qrbn])?$/.exec(uci);
   if (!m) throw new Error(`bad move "${uci}"`);
@@ -62,6 +62,7 @@ export function play(
   if (m[3]) req.promotion = PROMO[m[3]]!;
   if (extra.ability) req.ability = extra.ability;
   if (extra.target) req.target = parseSquare(state, extra.target);
+  if (extra.capture) req.capture = parseSquare(state, extra.capture);
   if (extra.riders) {
     req.riders = Object.fromEntries(Object.entries(extra.riders).map(([k, v]) => [k, v === null ? null : parseSquare(state, v)]));
   }

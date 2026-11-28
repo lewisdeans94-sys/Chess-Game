@@ -48,6 +48,72 @@ Positions are compared by piece placement, side to move and en passant square. H
 irreversible move (capture or pawn move), which also bounds its size.
 
 ### Event order
-A move emits, in order: `moved` (with `special: 'doubleStep' | 'enPassant'` where relevant), `captured`,
-`promoted`, `check` (when the side now to move is in check), and `gameOver` (when the game ended).
+A move emits, in order: `abilityTriggered` (if an ability granted the move), `moved` (with
+`special: 'doubleStep' | 'enPassant'` where relevant), `captured`, `goldEarned` (Phase 2), `promoted`, then any
+ability effects, `check` (when the side now to move is in check), and `gameOver` (when the game ended).
 `captured.square` is where the victim stood, which differs from the destination for en passant.
+
+## Phase 2: ability system
+
+### Architecture
+- Abilities are definitions (data + hooks) in `src/content/abilities.ts`, registered with the engine on import.
+  Pieces carry plain-data instances (`{ id, cooldown, usedThisBattle, usedThisRun }`).
+- The engine offers general actions (move, swap, push, capture, destroy, spawn, gold, graveyard, extra moves,
+  rewind) that ability hooks combine. No ability id appears in engine code.
+- Check detection is still "can any enemy pseudo-legal move capture the king", with capture vetoes applied, so
+  every ability that adds moves or forbids captures affects check and mate automatically.
+- A move is legal if, after it fully resolves (including on-capture effects), the mover still has its king and is
+  not in check. So a king can't capture a Martyr, and capturing a Hydra is illegal if the new pawns would give check.
+
+### General rules
+- **Gold during a battle** is tracked per side in the engine (`state.gold`). Captures pay the capture-gold table;
+  ability modifiers apply as `floor(base × multipliers) + bonuses`. Destroyed pieces (Martyr, Chain Lightning) pay nothing.
+  Gold can't go below 0.
+- **Ordering** follows the design: the moving side's effects resolve first (capture riders such as Double Strike and
+  Chain Lightning), then the victim's on-captured effects (Martyr, Hydra, Vengeance, Golden Touch), in slot order.
+- **Destroyed vs captured.** "Destroy" effects ignore capture immunities (Shield Pawn, Guardian, Fortify) and don't
+  trigger "when captured" abilities.
+- **Promotion** happens only when a pawn moves itself into its promotion zone. Swaps and pushes never promote, and
+  are not allowed to put a pawn on its far rank, where it could never move again. Hydra pawns never spawn there either.
+- **Promotion keeps abilities** whose piece list includes the new type; others are removed and refunded at half price.
+- **No duplicate abilities** on one piece; at most two per piece.
+- **Insufficient material** only applies when no piece has an ability.
+- **Cooldowns** tick down when their owner's turn begins.
+- **Moves that are identical to a base move** (e.g. a Teleport to a square the piece could reach anyway) are dropped,
+  so they don't spend a once-per-battle use.
+
+### Per-ability interpretations
+- **Promotion Fast-track:** promotes on reaching the second-to-last rank (or beyond).
+- **Retreat / Sidestep:** pawn moves, so they reset the 50-move clock; they can promote a Fast-track pawn.
+- **Short Hop / Steady Rook:** the extra step can capture.
+- **Scavenger:** "adjacent" means next to the square the capturing piece lands on. Its own captures don't count.
+- **Bounty Hunter:** the victim must be (or tie for) the highest capture value among the enemy's non-king pieces.
+- **Pack Tactics:** checks for a friendly pawn next to the landing square.
+- **Thrifty:** occupies a slot until the piece's next purchase, then is consumed (freeing its slot). At listed prices
+  it costs 3g to save 2g, which is a net loss. **Balance question for the design.**
+- **Phase Knight / Swap:** may swap with the king. Legality still applies, so the king can't be swapped into check.
+- **Ricochet:** one bounce off a side edge; corners don't bounce. Only the post-bounce squares are new moves.
+- **Battering Ram:** pushes any of the 8 adjacent enemies straight away from the rook. The rook doesn't move.
+  It can push a king. Pushing isn't a capture and doesn't give check by itself.
+- **Loot Magnet:** within 2 squares (king-move distance) of the capture square, including its own captures.
+  Several magnets don't stack; they do multiply with Mercenary and Golden Touch.
+- **Royal Step:** can't capture, needs an empty middle square that isn't attacked, and may be used while in check.
+- **Double Strike:** the step is optional, goes to any adjacent empty square, and must still leave the king safe.
+- **Archer:** shoots the first piece along its rook or bishop lines without moving. It can shoot while pinned. It is
+  ready again on the owner's third turn after shooting.
+- **Necromancer:** revives the most recently lost pawn (captured or destroyed) as a fresh pawn with no abilities,
+  on any empty square of the owner's back rank. It can double-step.
+- **Fortify:** immune unless it was the piece that acted on its side's most recent move. Before its side has moved
+  at all, it is immune.
+- **Knightrider:** each landing square on the way must be empty; it may capture at the end.
+- **Teleport:** "your half" is the ranks nearest your back rank; on an odd board the middle rank counts for both sides.
+- **Chain Lightning:** the pawn must be next to the landing square. If any qualifies, destroying one is required.
+- **Time Warp:** usable at the start of your turn, after the opponent has moved. It restores the exact state from
+  before their last turn (pieces, gold, ability uses), marks Time Warp used, and then it's your move again. In effect,
+  the opponent loses their move.
+- **Second Wind:** triggers on checkmate, sending the king to a random empty square where it isn't in check, chosen
+  by the seeded RNG. Under these legality rules a king can never actually be captured, so "survives a capture" never
+  comes up. The once-per-run flag survives `resetForBattle`.
+- **Hydra:** pawns spawn on the first two free neighbouring squares in board order (a1 first), so it's deterministic.
+- **Royal Decree:** activating it is a free action. The side then makes two moves. If the first move mates, the game
+  ends. The second move may not capture a king or deliver checkmate. If no legal second move exists, the turn passes.
