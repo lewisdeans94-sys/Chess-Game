@@ -190,3 +190,57 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
 - **Saving:** the whole run (including the battle in progress) is saved after every change to IndexedDB, falling back
   to localStorage. A finished run's save is deleted when its summary is shown. Embers (meta currency) are Phase 7; the
   summary shows run stats.
+
+## Phase 6: relics, modifiers and bosses
+
+### Engine
+- **Side-wide abilities** carry board relics, enemy modifiers and boss powers. They are ordinary ability definitions
+  listed per side in the game state; each applies to every piece of that side whose type it fits (Bishop's Mitre fits
+  bishops, Crown Jewel the king). That covers pieces promoted or created mid-battle, and they count for check and mate
+  like any ability. Per-piece one-time uses (Iron Pawns, Armoured) are remembered on the piece.
+- **Turn-start effects** (Reinforcements, Shrinking Board, the Necromancer) run after the move is judged legal. Being put
+  in check by something that happens at the start of the opponent's turn doesn't make your move illegal. The opponent
+  can then capture the exposed king (the design's "capture the king when mate is impossible").
+
+### Relics
+- **Rewards:** a boss win offers 3 unowned relics (gold fills in if fewer remain). A regular win offers gold, a recruit (if
+  there's room) and, 30% of the time, one relic. You never see a relic you already own.
+- **Shop relic:** rolled once per battle (10%), 15g, kept on reroll. Buying it mid-battle ends the turn like any purchase,
+  and a board relic takes effect immediately. Second Rank starts with the next battle.
+- **Iron Pawns:** the first capture of each pawn each battle knocks it back one square toward its own side instead
+  (no gold to the capturer); the attacker still moves in. If the square behind is off the board, blocked or occupied,
+  the capture happens normally.
+- **Bishop's Mitre:** a bishop may pass through exactly one friendly piece per move and land beyond it (or capture beyond it).
+- **Blood Price:** +1g on each of your captures; −2g whenever one of your pieces is captured (not when destroyed).
+- **Crown Jewel:** the king's knight move is capture-only. It also gives check at knight's distance.
+- **Last Stand:** while the king is your only piece, it also moves (and captures) like a queen.
+- **Merchant's Seal:** if a fresh stock has no Rare+ ability, the last slot is replaced with one that fits your army.
+- **Fast Learner:** every 3rd ability purchase in the run costs 0 (after Thrifty would have applied).
+- **Second Rank:** an extra pawn each battle, placed with the army; it never joins the army afterwards.
+- **Fog Lantern:** on your turn, once per battle: the AI computes, at full strength with no blunders, what it would play
+  if it were its turn now. That move is marked until the next move. It's information, not a promise: your own move can
+  change the enemy's plan.
+
+### Enemy modifiers
+- Rolled per battle from the 7 (no repeats): 1 in Act 2, 2 in Act 3, none in Act 1 or on bosses.
+- **Armoured** uses the same knock-back as Iron Pawns, for enemy pawns.
+- **Taxman** halves your capture gold, rounded down (stacked with other multipliers; applied once).
+- **Reinforcements:** on turns 5, 10, 15… a pawn spawns on a random free square of the enemy's back rank.
+- **Shrinking Board:** at the start of turn 11, the outer ring becomes blocked. Pieces on it are pushed one square inward,
+  or to the nearest free inner square, or destroyed if there's none. A pawn pushed onto a hazard is destroyed as usual.
+- **Fog of War** is display only: enemy pieces more than 2 squares (king-move distance) from all of yours are hidden,
+  including from capture highlights, long-press info and the battle log. The AI isn't affected.
+- **Berserkers:** each enemy piece gets one random Common that fits it (if it has room). **Elite Guard:** the enemy king
+  gets Second Wind (if it has room).
+
+### Bosses
+- **The Twin Queens (Act 1):** king, 2 queens, 2 pawns.
+- **The Necromancer (Act 2):** a standard boss army. On turns 4, 8, 12… the most recently lost non-king piece returns on a
+  free square of the enemy's back rank (or second rank).
+- **The Usurper (Act 3):** at the start of the battle, your strongest ability (highest rarity, then price) is copied onto
+  up to 3 enemy pieces it fits, most valuable first. If you have no abilities, nothing is copied.
+- Bosses never have modifiers. A boss win pays 8g and offers the relic choice.
+
+### Saves
+- Run saves are now version 2. Version 1 saves (Phase 5) are migrated on load: no relics, no modifiers in the battle in
+  progress, and no side-wide abilities.

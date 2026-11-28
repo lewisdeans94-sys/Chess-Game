@@ -33,7 +33,7 @@ Run `npm test` and `npm run typecheck` after every change and fix failures befor
 src/
   engine/    pure TypeScript, no DOM: board, move generation, abilities, check/mate, gold, run state
   ai/        minimax + evaluation, runs in a Web Worker, uses engine/ + content/
-  content/   data: abilities, rarities, capture gold (Phase 2); relics, modifiers, bosses, armies later
+  content/   data: abilities, side-wide abilities, relics, modifiers, bosses, rarities, economy, armies, difficulty
   run/       run flow (pure): battle generation, the run state machine (acts, shop, rewards, interest), quick skirmish
   ui/        React: menu, battle screen, SVG board, animation queue
   theme/     palettes, backgrounds, piece SVGs per act                             (Phase 8)
@@ -48,7 +48,7 @@ docs/
 | --- | --- |
 | `types.ts` | All state/move/event types. Plain serialisable data only. |
 | `abilities.ts` | Ability framework: `AbilityDef` + hook types, registry, `Effects` API for hooks, helpers for content (leaps, slides, neighbours…). |
-| `resolve.ts` | Resolves a move into the next state + events via a draft implementing `Effects`; turn flow (Royal Decree, Time Warp snapshots, cooldown ticks). |
+| `resolve.ts` | Resolves a move into the next state + events via a draft implementing `Effects`; turn flow (Royal Decree, Time Warp snapshots, cooldown ticks, side-wide turn-start hooks via `beginTurn`), capture interception, hazards. |
 | `loadout.ts` | Attach / price / remove abilities (Thrifty discount, half-price refunds). |
 | `rng.ts` | Seeded sfc32 RNG. `seedRng(seed)` gives an `RngState`; `new Rng(state)` draws; read `.state` back. |
 | `board.ts` | Square maths, names (`a1`), lookups, position keys, ASCII dump. |
@@ -62,7 +62,9 @@ docs/
 
 | File | Role |
 | --- | --- |
-| `abilities.ts` | All 36 abilities as `AbilityDef`s (data + hooks). |
+| `abilities.ts` | All 36 abilities as `AbilityDef`s (data + hooks). These are the shop pool. |
+| `sideAbilities.ts` | Side-wide abilities behind board relics, enemy modifiers and boss powers (never sold in the shop). |
+| `relics.ts`, `modifiers.ts`, `bosses.ts` | The 12 relics, 7 enemy modifiers and 3 bosses as data, plus their tuning constants. |
 | `rarities.ts` | Rarity table: count, shop odds, price, glow colour. |
 | `economy.ts` | Capture gold, battle-win gold, refund fraction. |
 | `index.ts` | Registers abilities with the engine on import; `withContentRules(setup)` applies content defaults. |
@@ -95,6 +97,7 @@ docs/
 | `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |
 | `ui/battle/view.ts` | Pure: board view model updated event by event; event durations. |
 | `ui/battle/describe.ts` | Pure: battle-log text for events and statuses. |
+| `ui/battle/fog.ts` | Pure: Fog of War visibility (display only). |
 | `ui/battle/Board.tsx`, `BattleScreen.tsx` | SVG board (tap, long-press/right-click info) and the panel (HUD, prompts, ability actions, log, settings). |
 | `ui/styles.css` | Placeholder theme tokens (dark default, light variant), layout, effects, reduced-motion rules. |
 
@@ -112,6 +115,9 @@ docs/
   `pieceSpawned`, `pieceDestroyed`, …). The UI animates from events, never by diffing states.
 - **Validate at the boundary.** `applyMove` matches requests against the legal move list and returns
   `{ ok: false, reason }` rather than throwing. Internals (`makeMove`, `applyMoveRaw`) trust their input.
+- **Side-wide abilities** (`GameState.sideAbilities`) apply to every piece of a side whose type they fit; always read
+  abilities through `effectiveAbilities(state, piece)`, never `piece.abilities`, when evaluating hooks. Turn-start hooks
+  run after legality is judged, so they can't make the mover's own move illegal.
 - **Abilities are data + hooks:** no ability id or ability-specific logic in `src/engine`. New behaviour goes through
   a hook or a new general `Effects` action. Check detection is built on move generation, so ability-granted moves and
   capture vetoes automatically count for check and mate.
@@ -133,25 +139,19 @@ Each phase ends with something playable and tested before the next begins.
 3. **AI** (done): minimax with alpha-beta in a Web Worker, evaluation, difficulty dials (depth, blunder chance), ≤ 1 s/move.
 4. **Playable battle (placeholder art)** (done): tap-to-move UI on desktop and mobile, one random skirmish vs the AI, simple animation queue.
 5. **Run loop** (done): acts, battle generation (layouts, blocked/hazard squares), gold, interest, shop, recruitment, rewards, auto-save.
-6. **Content:** relics, enemy modifiers, the three bosses.
+6. **Content** (done): relics, enemy modifiers, the three bosses.
 7. **Meta-progression:** Embers, unlocks, starting armies, difficulty tiers.
 8. **Art and feel:** themes per act, lighting, glow badges, ambient motion, full animation set, sound.
 9. **Packaging:** PWA polish, then Tauri and Capacitor builds.
 10. **Later:** online multiplayer using the engine as server authority.
 
-## Notes for Phase 6 (content: relics, modifiers, bosses)
+## Notes for Phase 7 (meta-progression)
 
-- **Relics:** add a `relics: RelicId[]` list to `RunState`. Run-level relics (War Chest → `interestCap`, Reroll Token,
-  Merchant's Seal, Fast Learner) belong in `run/run.ts`. Board-level relics (Bishop's Mitre, Iron Pawns, Crown Jewel,
-  Last Stand, Cavalry Charter, Blood Price, Second Rank, Fog Lantern) need engine hooks. The cleanest fit is a
-  side-wide "aura" ability instance the engine already understands, or a new `sideEffects` list on `GameState` read by
-  the same hook points. Add relic options to `rollRewards` (boss wins offer a choice of 3) and the 10%-per-battle shop
-  relic slot at 15g.
-- **Enemy modifiers** (1 per battle in Act 2, 2 in Act 3, never on bosses) go into `generateBattle`. Several need engine
-  hooks or turn-start effects (Reinforcements every 5 turns, Shrinking Board after turn 10), Taxman needs a gold
-  multiplier in `rules`, and Fog of War is UI-only (hide far enemies).
-- **Bosses:** `generateBattle` currently gives bosses one extra piece. Replace that with the three designed bosses
-  (Twin Queens army, Necromancer revives every 4 turns, Usurper copies your strongest ability).
-- Rewards say "Relics join the rewards in a later update" in `RunScreen.tsx`; remove that line when relics land.
-- Browser checks use saved-run fixtures injected into localStorage (run JSON generated with `run/run.ts`): mid-battle
-  purchase + reload/resume, won battle → reward → camp shop → next battle, lost battle → summary → new run.
+- Embers are earned at the end of every run from `RunState.stats` (battles won, bosses beaten, enemies captured). Store
+  a separate profile (unlocks, Embers, difficulty tiers) next to the run save in `ui/save.ts`; keep its logic pure in a
+  new `src/meta` (or `run/meta.ts`).
+- Unlockable ability pool: `rollShop` reads `ABILITIES` directly. Pass the unlocked pool in (about 24 of 36 at the start).
+- Starting relics: `newRun` could take `relics`; `acquireRelic` already handles War Chest's cap.
+- Alternative starting armies ("Cavalry", "Phalanx") plug into `newRun({ army })`.
+- Difficulty tiers: scale `difficultyFor` (depth, blunder) and modifier counts.
+- Saves are versioned (`RUN_VERSION`, `migrateRun`): bump the version and migrate when `RunState` changes.
