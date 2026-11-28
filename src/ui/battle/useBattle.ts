@@ -2,16 +2,28 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createAiClient, searchOptionsFor, type AiClient } from '../../ai';
 import { difficultyFor, RARITIES, type Act } from '../../content';
 import { getAbility, isInCheck, kingsOf, legalMoves, makeMove, type GameEvent, type GameState, type Move, type PieceId, type Square } from '../../engine';
-import { createSkirmish } from '../../run/skirmish';
 import { answer, groupMoves, nextQuestion, type Answer, type Question } from './choices';
 import { describeEvent } from './describe';
 import { applyEventToView, scaledDuration, viewFromState, type AnimationSpeed, type View } from './view';
 
+/** Quick-play settings from the menu. */
 export interface BattleConfig {
   act: Act;
   seed: string;
   playerAbilities: number;
   boss: boolean;
+}
+
+/** What a battle screen plays: a starting position plus the AI strength to use. */
+export interface BattleSource {
+  state: GameState;
+  act: Act;
+  boss: boolean;
+}
+
+export interface BattleHooks {
+  /** Called with every new authoritative state (after each move or outside change), e.g. to auto-save. */
+  onStateChange?(state: GameState): void;
 }
 
 export type Phase = 'player' | 'animating' | 'ai' | 'over';
@@ -45,9 +57,9 @@ function sameMove(a: Move, b: Move): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function useBattle(initial: BattleConfig, speed: AnimationSpeed) {
-  const [config, setConfig] = useState(initial);
-  const [game, setGame] = useState<GameState>(() => createSkirmish(initial).state);
+export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: BattleHooks = {}) {
+  const [config, setConfig] = useState({ act: initial.act, boss: initial.boss });
+  const [game, setGame] = useState<GameState>(initial.state);
   const [view, setView] = useState<View>(() => viewFromState(game));
   const [phase, setPhase] = useState<Phase>('player');
   const [selected, setSelected] = useState<PieceId | null>(null);
@@ -56,7 +68,7 @@ export function useBattle(initial: BattleConfig, speed: AnimationSpeed) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [lastMove, setLastMove] = useState<{ from: Square; to: Square } | null>(null);
-  const [shownGold, setShownGold] = useState(0);
+  const [shownGold, setShownGold] = useState(initial.state.gold.white);
   const [aiInfo, setAiInfo] = useState<string>('');
 
   const gameRef = useRef(game);
@@ -66,6 +78,8 @@ export function useBattle(initial: BattleConfig, speed: AnimationSpeed) {
   const skipRef = useRef<{ skipping: boolean; wake: (() => void) | null }>({ skipping: false, wake: null });
   const clientRef = useRef<AiClient | null>(null);
   speedRef.current = speed;
+  const hooksRef = useRef(hooks);
+  hooksRef.current = hooks;
 
   useEffect(() => {
     clientRef.current = createAiClient();
@@ -207,6 +221,7 @@ export function useBattle(initial: BattleConfig, speed: AnimationSpeed) {
     const { state, events } = makeMove(before, move);
     gameRef.current = state;
     setGame(state);
+    hooksRef.current.onStateChange?.(state);
     setSelected(null);
     setPending(null);
     setLastMove({ from: move.from, to: move.to !== move.from ? move.to : (move.capture ?? move.target ?? move.from) });
@@ -246,6 +261,34 @@ export function useBattle(initial: BattleConfig, speed: AnimationSpeed) {
 
   const commit = useCallback((move: Move) => {
     void flow.current.runMove(move, runRef.current);
+  }, []);
+
+  /**
+   * Adopt a state changed outside the board (a shop purchase or sale), animate its events, then
+   * carry on: if the change passed the turn, the AI moves next.
+   */
+  const applyExternal = useCallback(
+    (state: GameState, events: GameEvent[]) => {
+      const run = runRef.current;
+      gameRef.current = state;
+      setGame(state);
+      setSelected(null);
+      setPending(null);
+      hooksRef.current.onStateChange?.(state);
+      void (async () => {
+        await animate(events, state, run);
+        flow.current.continueTurn(state, run);
+      })();
+    },
+    [animate],
+  );
+
+  // A resumed battle may be over already, or waiting for the AI.
+  useEffect(() => {
+    const s = gameRef.current;
+    if (s.status.kind !== 'ongoing') setPhase('over');
+    else if (s.turn === 'black') void flow.current.aiTurn(s, runRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const resolveCandidates = useCallback(
@@ -313,11 +356,11 @@ export function useBattle(initial: BattleConfig, speed: AnimationSpeed) {
     setSelected(null);
   }, []);
 
-  const restart = useCallback((next: BattleConfig) => {
+  const restart = useCallback((next: BattleSource) => {
     runRef.current++;
     skipRef.current = { skipping: false, wake: null };
-    const state = createSkirmish(next).state;
-    setConfig(next);
+    const state = next.state;
+    setConfig({ act: next.act, boss: next.boss });
     gameRef.current = state;
     setGame(state);
     const v = viewFromState(state);
@@ -330,8 +373,10 @@ export function useBattle(initial: BattleConfig, speed: AnimationSpeed) {
     setToasts([]);
     setLog([]);
     setLastMove(null);
-    setShownGold(0);
+    setShownGold(state.gold.white);
     setAiInfo('');
+    hooksRef.current.onStateChange?.(state);
+    if (state.turn === 'black' && state.status.kind === 'ongoing') void flow.current.aiTurn(state, runRef.current);
   }, []);
 
   // Squares to highlight.
@@ -373,6 +418,8 @@ export function useBattle(initial: BattleConfig, speed: AnimationSpeed) {
     tap,
     respond,
     triggerAction,
+    applyExternal,
+    addToast,
     cancel,
     skip,
     restart,

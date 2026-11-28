@@ -1,0 +1,359 @@
+import { useEffect, useRef, useState } from 'react';
+import { RARITIES } from '../../content';
+import { getAbility, type GameEvent, type PieceType } from '../../engine';
+import {
+  armyCap,
+  buyAbility,
+  buyBlocker,
+  buyRecruit,
+  chooseReward,
+  continueRun,
+  finishBattle,
+  rerollShop,
+  runGold,
+  sellAbility,
+  stageLabel,
+  updateBattle,
+  type BattleSummary,
+  type RunResult,
+  type RunState,
+} from '../../run/run';
+import { BattleScreen, type BattleController, type Settings } from '../battle/BattleScreen';
+import { clearRun, saveRun } from '../save';
+import { ShopPanel } from './ShopPanel';
+
+const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
+
+/** The in-battle shop starts open beside the board on wide screens, collapsed under it on phones. */
+const shopOpenByDefault = (() => {
+  try {
+    return window.matchMedia('(min-width: 900px) and (orientation: landscape)').matches;
+  } catch {
+    return true;
+  }
+})();
+
+export interface RunScreenProps {
+  initial: RunState;
+  settings: Settings;
+  onSettings(s: Settings): void;
+  onExit(): void;
+  onNewRun(): void;
+}
+
+/** Owns the run state, saves it after every change, and shows the screen for the current phase. */
+export function RunScreen({ initial, settings, onSettings, onExit, onNewRun }: RunScreenProps) {
+  const [run, setRunState] = useState(initial);
+  const runRef = useRef(run);
+  const [message, setMessage] = useState('');
+
+  const setRun = (next: RunState) => {
+    runRef.current = next;
+    setRunState(next);
+    void saveRun(next);
+  };
+
+  /** Apply a run action; show its reason if it was refused. Returns the result. */
+  const act = (res: RunResult): RunResult => {
+    if (res.ok) {
+      setRun(res.run);
+      setMessage('');
+    } else setMessage(res.reason);
+    return res;
+  };
+
+  useEffect(() => {
+    if (run.phase === 'won' || run.phase === 'lost') void clearRun();
+    window.scrollTo(0, 0);
+  }, [run.phase]);
+
+  switch (run.phase) {
+    case 'battle':
+      return (
+        <RunBattle
+          run={run}
+          runRef={runRef}
+          setRun={setRun}
+          settings={settings}
+          onSettings={onSettings}
+          onExit={onExit}
+          message={message}
+          setMessage={setMessage}
+        />
+      );
+    case 'reward':
+      return <RewardScreen run={run} onChoose={(i) => act(chooseReward(run, i))} message={message} />;
+    case 'camp':
+      return <CampScreen run={run} act={act} message={message} onExit={onExit} />;
+    case 'won':
+    case 'lost':
+      return <RunSummary run={run} onNewRun={onNewRun} onExit={onExit} />;
+  }
+}
+
+function RunBattle({
+  run,
+  runRef,
+  setRun,
+  settings,
+  onSettings,
+  onExit,
+  message,
+  setMessage,
+}: {
+  run: RunState;
+  runRef: React.MutableRefObject<RunState>;
+  setRun(r: RunState): void;
+  settings: Settings;
+  onSettings(s: Settings): void;
+  onExit(): void;
+  message: string;
+  setMessage(m: string): void;
+}) {
+  const battle = run.battle!;
+  const source = { state: battle.state, act: battle.act, boss: battle.boss };
+
+  /** A shop action during the battle: sync the board's latest state into the run first. */
+  const shopAction = (b: BattleController, perform: (r: RunState) => RunResult, toast?: string) => {
+    const base = updateBattle(runRef.current, b.game);
+    const res = perform(base);
+    if (!res.ok) {
+      setMessage(res.reason);
+      return;
+    }
+    setMessage('');
+    setRun(res.run);
+    if (toast) b.addToast(toast, 'var(--gold)');
+    b.applyExternal(res.run.battle!.state, res.events as GameEvent[]);
+  };
+
+  return (
+    <BattleScreen
+      key={battle.seed}
+      source={source}
+      settings={settings}
+      onSettings={onSettings}
+      onMenu={onExit}
+      title={
+        <>
+          {stageLabel(run)}
+          {battle.boss && <span className="boss-tag">Boss</span>}
+        </>
+      }
+      footnote={<>Run seed {run.seed} · army {run.army.length + run.pending.length}/{armyCap(run)}</>}
+      onStateChange={(state) => setRun(updateBattle(runRef.current, state))}
+      renderOver={(b) => (
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            const res = finishBattle(updateBattle(runRef.current, b.game));
+            if (res.ok) setRun(res.run);
+            else setMessage(res.reason);
+          }}
+        >
+          Continue
+        </button>
+      )}
+      renderExtra={(b) => {
+        const live = updateBattle(run, b.game);
+        const piece = b.selected ? b.game.pieces[b.selected] : undefined;
+        const blocker = b.phase !== 'player' ? (b.phase === 'over' ? 'The battle is over' : 'Wait for your turn') : buyBlocker(live);
+        return (
+          <details className="shop-wrap" open={shopOpenByDefault}>
+            <summary>Shop · {b.game.gold.white}g</summary>
+            <ShopPanel
+              shop={run.shop}
+              gold={b.game.gold.white}
+              mode="battle"
+              blocker={blocker}
+              target={piece ? { label: `your ${PIECE_LABEL[piece.type].toLowerCase()}`, type: piece.type, abilities: piece.abilities } : null}
+              armyCount={run.army.length + run.pending.length}
+              armyCap={armyCap(run)}
+              message={message}
+              hideTitle
+              onBuy={(slot) => {
+                const id = run.shop.abilities[slot]?.abilityId;
+                shopAction(b, (r) => buyAbility(r, slot, b.selected ?? ''), id ? `Bought ${getAbility(id).name}` : undefined);
+              }}
+              onRecruit={() => shopAction(b, (r) => buyRecruit(r), 'Recruit joins next battle')}
+              onReroll={() => shopAction(b, (r) => rerollShop(r))}
+              onSell={(abilityId) => shopAction(b, (r) => sellAbility(r, b.selected ?? '', abilityId), `Sold ${getAbility(abilityId).name}`)}
+            />
+          </details>
+        );
+      }}
+    />
+  );
+}
+
+function BattleSummaryCard({ summary }: { summary: BattleSummary }) {
+  const title = summary.outcome === 'win' ? (summary.boss ? 'Boss defeated!' : 'Victory') : summary.outcome === 'draw' ? 'Draw' : 'Defeat';
+  return (
+    <div className="summary-card">
+      <h2>{title}</h2>
+      <ul className="gold-lines">
+        <li>
+          Gold after the battle <span>{summary.goldFromBattle}g</span>
+        </li>
+        {summary.winGold > 0 && (
+          <li>
+            Battle won <span>+{summary.winGold}g</span>
+          </li>
+        )}
+        <li>
+          Interest <span>+{summary.interest}g</span>
+        </li>
+      </ul>
+      <p className="muted small">
+        Enemies captured: {summary.enemiesCaptured} · Pieces lost: {summary.piecesLost}
+      </p>
+    </div>
+  );
+}
+
+function RewardScreen({ run, onChoose, message }: { run: RunState; onChoose(i: number): void; message: string }) {
+  return (
+    <main className="screen">
+      {run.lastBattle && <BattleSummaryCard summary={run.lastBattle} />}
+      <h2>Choose a reward</h2>
+      <div className="reward-grid">
+        {run.reward!.map((r, i) => (
+          <button type="button" key={i} className="reward" onClick={() => onChoose(i)}>
+            {r.kind === 'gold' ? (
+              <>
+                <strong>+{r.amount} gold</strong>
+                <span className="muted small">You have {run.gold}g</span>
+              </>
+            ) : (
+              <>
+                <strong>Free recruit: {PIECE_LABEL[r.type]}</strong>
+                <span className="muted small">Joins your army now</span>
+              </>
+            )}
+          </button>
+        ))}
+      </div>
+      <p className="muted small">Relics join the rewards in a later update.</p>
+      {message && <p className="shop-blocker">{message}</p>}
+    </main>
+  );
+}
+
+function CampScreen({ run, act, message, onExit }: { run: RunState; act(res: RunResult): RunResult; message: string; onExit(): void }) {
+  const [targetUid, setTargetUid] = useState<number | null>(null);
+  const target = run.army.find((p) => p.uid === targetUid) ?? null;
+  return (
+    <main className="screen camp">
+      <header className="row spread wrap">
+        <div>
+          <h2>Camp</h2>
+          <p className="muted">Next: {stageLabel(run)}</p>
+        </div>
+        <div className="hud-gold" aria-label="Your gold">
+          <span className="coin" aria-hidden />
+          {run.gold}g
+        </div>
+      </header>
+
+      {run.lastBattle?.outcome === 'draw' && (
+        <p className="shop-blocker">The battle ended in a draw. The enemy regroups: you'll refight it on a new field.</p>
+      )}
+
+      <section className="army" aria-label="Your army">
+        <h3>
+          Your army ({run.army.length}/{armyCap(run)})
+        </h3>
+        <div className="army-grid">
+          {run.army.map((p) => (
+            <button
+              type="button"
+              key={p.uid}
+              className={`army-piece${p.uid === targetUid ? ' on' : ''}`}
+              onClick={() => setTargetUid(p.uid === targetUid ? null : p.uid)}
+              aria-pressed={p.uid === targetUid}
+            >
+              <strong>{PIECE_LABEL[p.type]}</strong>
+              <span className="army-abilities">
+                {p.abilities.length === 0
+                  ? 'No abilities'
+                  : p.abilities.map((a) => {
+                      const def = getAbility(a.id);
+                      return (
+                        <span key={a.id} className="ability-chip" style={{ borderColor: RARITIES[def.rarity].glow }}>
+                          {def.name}
+                        </span>
+                      );
+                    })}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <ShopPanel
+        shop={run.shop}
+        gold={run.gold}
+        mode="camp"
+        blocker={null}
+        target={target ? { label: `your ${PIECE_LABEL[target.type].toLowerCase()}`, type: target.type, abilities: target.abilities } : null}
+        armyCount={run.army.length}
+        armyCap={armyCap(run)}
+        message={message}
+        onBuy={(slot) => target && act(buyAbility(run, slot, target.uid))}
+        onRecruit={() => act(buyRecruit(run))}
+        onReroll={() => act(rerollShop(run))}
+        onSell={(abilityId) => target && act(sellAbility(run, target.uid, abilityId))}
+      />
+
+      <div className="row wrap camp-actions">
+        <button type="button" className="primary" onClick={() => act(continueRun(run))}>
+          Fight: {stageLabel(run)}
+        </button>
+        <button type="button" className="ghost" onClick={onExit}>
+          Save and quit
+        </button>
+      </div>
+    </main>
+  );
+}
+
+function RunSummary({ run, onNewRun, onExit }: { run: RunState; onNewRun(): void; onExit(): void }) {
+  const s = run.stats;
+  return (
+    <main className="screen">
+      {run.lastBattle && run.phase === 'lost' && <BattleSummaryCard summary={run.lastBattle} />}
+      <h1>{run.phase === 'won' ? 'Run complete!' : 'Your king has fallen'}</h1>
+      <p className="muted">{run.phase === 'won' ? 'All three acts conquered.' : `The run ended at ${stageLabel(run)}.`}</p>
+      <ul className="gold-lines">
+        <li>
+          Battles won <span>{s.battlesWon}</span>
+        </li>
+        <li>
+          Bosses beaten <span>{s.bossesBeaten}</span>
+        </li>
+        <li>
+          Enemies captured <span>{s.enemiesCaptured}</span>
+        </li>
+        <li>
+          Pieces lost <span>{s.piecesLost}</span>
+        </li>
+        <li>
+          Gold earned <span>{s.goldEarned}g</span>
+        </li>
+        <li>
+          Final gold <span>{runGold(run)}g</span>
+        </li>
+      </ul>
+      <p className="muted small">Embers (meta currency) arrive with meta-progression in a later update.</p>
+      <div className="row wrap">
+        <button type="button" className="primary" onClick={onNewRun}>
+          New run
+        </button>
+        <button type="button" className="ghost" onClick={onExit}>
+          Menu
+        </button>
+      </div>
+    </main>
+  );
+}

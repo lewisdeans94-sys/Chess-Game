@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RARITIES } from '../../content';
 import { getAbility, isReady, squareName, type AbilityInstance, type GameState, type PieceType } from '../../engine';
 import { Board } from './Board';
 import { statusText } from './describe';
-import { useBattle, type BattleConfig } from './useBattle';
+import { useBattle, type BattleSource } from './useBattle';
 import type { AnimationSpeed } from './view';
 
 export interface Settings {
@@ -46,20 +46,28 @@ function turnLine(game: GameState, phase: string): string {
   return 'Your move';
 }
 
-export function BattleScreen({
-  config,
-  settings,
-  onSettings,
-  onMenu,
-  onNew,
-}: {
-  config: BattleConfig;
+export type BattleController = ReturnType<typeof useBattle>;
+
+export interface BattleScreenProps {
+  source: BattleSource;
   settings: Settings;
   onSettings(s: Settings): void;
   onMenu(): void;
-  onNew(): BattleConfig;
-}) {
-  const b = useBattle(config, settings.speed);
+  /** Shown above the HUD, e.g. "Act 2 · Battle 1 of 3". */
+  title: ReactNode;
+  /** Small print under the settings (seed, AI stats are appended). */
+  footnote?: ReactNode;
+  /** Buttons on the end-of-battle overlay. */
+  renderOver(b: BattleController): ReactNode;
+  /** Extra panel content (the run's shop). */
+  renderExtra?(b: BattleController): ReactNode;
+  /** Extra settings-row buttons (quick play's "New skirmish"). */
+  renderActions?(b: BattleController): ReactNode;
+  onStateChange?(state: BattleSource['state']): void;
+}
+
+export function BattleScreen({ source, settings, onSettings, onMenu, title, footnote, renderOver, renderExtra, renderActions, onStateChange }: BattleScreenProps) {
+  const b = useBattle(source, settings.speed, onStateChange ? { onStateChange } : {});
   const [infoSquare, setInfoSquare] = useState<number | null>(null);
   const logRef = useRef<HTMLOListElement>(null);
 
@@ -111,18 +119,15 @@ export function BattleScreen({
             <div className="overlay" role="dialog" aria-label="Battle over">
               <h2>{b.game.status.kind === 'win' ? (b.game.status.winner === 'white' ? 'Victory' : 'Defeat') : 'Draw'}</h2>
               <p>{statusText(b.game.status).split(': ')[1]}</p>
-              <p className="overlay-sub">Gold earned: {b.game.gold.white}g</p>
-              <div className="row">
-                <button type="button" onClick={() => b.restart(onNew())}>New skirmish</button>
-                <button type="button" onClick={() => b.restart(b.config)}>Retry this one</button>
-                <button type="button" onClick={onMenu}>Menu</button>
-              </div>
+              <p className="overlay-sub">Gold: {b.game.gold.white}g</p>
+              <div className="row">{renderOver(b)}</div>
             </div>
           )}
         </div>
       </section>
 
       <aside className="panel">
+        <div className="stage-title">{title}</div>
         <div className="hud">
           <div className="hud-turn" data-testid="turn">{turnLine(b.game, b.phase)}</div>
           <div className="hud-gold" aria-label="Your gold">
@@ -199,6 +204,8 @@ export function BattleScreen({
           <p className="muted hint">Tap a piece to see its moves. Long-press (or right-click) any piece to read its abilities.</p>
         )}
 
+        {renderExtra?.(b)}
+
         <ol className="log" ref={logRef} aria-label="Battle log">
           {b.log.map((l) => (
             <li key={l.id} className={`log-${l.side}`}>
@@ -220,12 +227,14 @@ export function BattleScreen({
             </label>
           </div>
           <div className="row wrap">
-            <button type="button" onClick={() => b.restart(onNew())}>New skirmish</button>
-            <button type="button" className="ghost" onClick={onMenu}>Menu</button>
+            {renderActions?.(b)}
+            <button type="button" className="ghost" onClick={onMenu}>
+              Menu
+            </button>
           </div>
           <p className="muted small">
-            Act {b.config.act}
-            {b.config.boss ? ' boss' : ''} · seed {b.config.seed} {b.aiInfo && `· ${b.aiInfo}`}
+            {footnote}
+            {b.aiInfo && ` · ${b.aiInfo}`}
           </p>
         </div>
       </aside>

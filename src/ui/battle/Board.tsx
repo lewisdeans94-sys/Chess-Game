@@ -72,12 +72,22 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
     const { x, y } = pos(sq);
     const dark = (x + y) % 2 === 1;
     const blocked = game.terrain[sq] === 'blocked';
+    const hazard = game.terrain[sq] === 'hazard';
     const occupantId = game.squares[sq];
     const occupant = occupantId ? game.pieces[occupantId] : undefined;
-    const label = `${'abcdefghijklmnopqrstuvwxyz'[sq % w]}${Math.floor(sq / w) + 1}${occupant ? `, ${occupant.side === 'white' ? 'your' : 'enemy'} ${occupant.type}` : ''}`;
+    const label = `${'abcdefghijklmnopqrstuvwxyz'[sq % w]}${Math.floor(sq / w) + 1}${occupant ? `, ${occupant.side === 'white' ? 'your' : 'enemy'} ${occupant.type}` : ''}${blocked ? ', blocked' : hazard ? ', hazard' : ''}`;
     squares.push(
       <g key={sq} aria-label={label} role="gridcell">
         <rect x={x} y={y} width={1} height={1} className={blocked ? 'sq sq-blocked' : dark ? 'sq sq-dark' : 'sq sq-light'} />
+        {blocked && <path d={`M${x + 0.2} ${y + 0.2}L${x + 0.8} ${y + 0.8}M${x + 0.8} ${y + 0.2}L${x + 0.2} ${y + 0.8}`} className="sq-blocked-mark" />}
+        {hazard && (
+          <>
+            <rect x={x + 0.08} y={y + 0.08} width={0.84} height={0.84} rx={0.18} className="sq-hazard" />
+            <text x={x + 0.5} y={y + 0.62} textAnchor="middle" className="sq-hazard-mark">
+              !
+            </text>
+          </>
+        )}
         {lastMove && (lastMove.from === sq || lastMove.to === sq) && <rect x={x} y={y} width={1} height={1} className="sq-last" />}
         {highlights.check.has(sq) && <rect x={x} y={y} width={1} height={1} className="sq-check" />}
         {selected && view[selected]?.square === sq && <rect x={x} y={y} width={1} height={1} className="sq-selected" />}

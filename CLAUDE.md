@@ -34,7 +34,7 @@ src/
   engine/    pure TypeScript, no DOM: board, move generation, abilities, check/mate, gold, run state
   ai/        minimax + evaluation, runs in a Web Worker, uses engine/ + content/
   content/   data: abilities, rarities, capture gold (Phase 2); relics, modifiers, bosses, armies later
-  run/       run flow: skirmish generation (Phase 4); acts, shop, rewards, interest, save/load (Phase 5)
+  run/       run flow (pure): battle generation, the run state machine (acts, shop, rewards, interest), quick skirmish
   ui/        React: menu, battle screen, SVG board, animation queue
   theme/     palettes, backgrounds, piece SVGs per act                             (Phase 8)
 docs/
@@ -84,9 +84,13 @@ docs/
 
 | File | Role |
 | --- | --- |
-| `run/skirmish.ts` | `createSkirmish({ act, seed, playerAbilities, boss })`: one seeded random battle with tiered fairness checks. |
+| `run/battle.ts` | `generateBattle(spec)`: act-sized board, player army (ids `p<uid>`), enemy army, mirrored blocked/hazard squares, tiered fairness incl. no mate in one. |
+| `run/run.ts` | The run as pure functions on plain-JSON `RunState`: `newRun`, `finishBattle`, `chooseReward`, `continueRun`, shop (`buyAbility`, `buyRecruit`, `rerollShop`, `sellAbility`, `buyBlocker`), `updateBattle`. |
+| `run/skirmish.ts` | Quick-play battle (`createSkirmish`) built on `generateBattle`. |
+| `ui/save.ts` | Auto-save of the run: IndexedDB, localStorage fallback, silent if storage is unavailable. |
+| `ui/run/RunScreen.tsx`, `ShopPanel.tsx` | Run screens by phase (battle with shop, reward, camp, end-of-run summary) and the shared shop. |
 | `content/armies.ts` | Board size per act, enemy army sizes and piece odds, default starting army, army caps. |
-| `ui/App.tsx` | Menu (act, starting abilities, seed) and settings persistence. |
+| `ui/App.tsx` | Menu (continue/new run, quick skirmish, seed), settings persistence, quick-play wrapper. |
 | `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker. |
 | `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |
 | `ui/battle/view.ts` | Pure: board view model updated event by event; event durations. |
@@ -128,23 +132,26 @@ Each phase ends with something playable and tested before the next begins.
 2. **Ability system** (done): hook-based ability framework, all 36 abilities as data, each with tests including check/mate interactions.
 3. **AI** (done): minimax with alpha-beta in a Web Worker, evaluation, difficulty dials (depth, blunder chance), ≤ 1 s/move.
 4. **Playable battle (placeholder art)** (done): tap-to-move UI on desktop and mobile, one random skirmish vs the AI, simple animation queue.
-5. **Run loop:** acts, battle generation (layouts, blocked/hazard squares), gold, interest, shop, recruitment, rewards, auto-save.
+5. **Run loop** (done): acts, battle generation (layouts, blocked/hazard squares), gold, interest, shop, recruitment, rewards, auto-save.
 6. **Content:** relics, enemy modifiers, the three bosses.
 7. **Meta-progression:** Embers, unlocks, starting armies, difficulty tiers.
 8. **Art and feel:** themes per act, lighting, glow badges, ambient motion, full animation set, sound.
 9. **Packaging:** PWA polish, then Tauri and Capacitor builds.
 10. **Later:** online multiplayer using the engine as server authority.
 
-## Notes for Phase 5 (run loop)
+## Notes for Phase 6 (content: relics, modifiers, bosses)
 
-- `createSkirmish` is the seed of battle generation. Extend it with blocked and hazard squares, the act's battle count and
-  boss battles, and the run's real army (with abilities carried over and `resetForBattle` applied).
-  Hazards need defining in the engine (terrain is already in state).
-- Layout fairness is tiered (`fairnessTier`): 'full' is rare in two packed ranks, 'noCapture' is typical, and 'basic'
-  happens about 10% of the time. Phase 5 should improve on this (e.g. placing pawns in front and retrying) and add the
-  design's "no immediate forced loss" check.
-- Gold during a battle is in `state.gold.white`; battle-win gold, interest and the shop live in the run layer. Buying
-  mid-battle costs the turn: model it as an action that passes the turn (the engine has `passTurn` internally).
-- Auto-save after every move and purchase: game state is plain JSON (IndexedDB).
-- Browser checks were done with ad-hoc Playwright scripts (not committed): desktop 1280×800, iPhone 13 and Pixel 7,
-  covering full games at Instant speed, Royal Decree through the UI, long-press info and no horizontal overflow.
+- **Relics:** add a `relics: RelicId[]` list to `RunState`. Run-level relics (War Chest → `interestCap`, Reroll Token,
+  Merchant's Seal, Fast Learner) belong in `run/run.ts`. Board-level relics (Bishop's Mitre, Iron Pawns, Crown Jewel,
+  Last Stand, Cavalry Charter, Blood Price, Second Rank, Fog Lantern) need engine hooks. The cleanest fit is a
+  side-wide "aura" ability instance the engine already understands, or a new `sideEffects` list on `GameState` read by
+  the same hook points. Add relic options to `rollRewards` (boss wins offer a choice of 3) and the 10%-per-battle shop
+  relic slot at 15g.
+- **Enemy modifiers** (1 per battle in Act 2, 2 in Act 3, never on bosses) go into `generateBattle`. Several need engine
+  hooks or turn-start effects (Reinforcements every 5 turns, Shrinking Board after turn 10), Taxman needs a gold
+  multiplier in `rules`, and Fog of War is UI-only (hide far enemies).
+- **Bosses:** `generateBattle` currently gives bosses one extra piece. Replace that with the three designed bosses
+  (Twin Queens army, Necromancer revives every 4 turns, Usurper copies your strongest ability).
+- Rewards say "Relics join the rewards in a later update" in `RunScreen.tsx`; remove that line when relics land.
+- Browser checks use saved-run fixtures injected into localStorage (run JSON generated with `run/run.ts`): mid-battle
+  purchase + reload/resume, won battle → reward → camp shop → next battle, lost battle → summary → new run.

@@ -157,3 +157,36 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   OS setting by default and swaps glides for fades.
 - **AI pacing:** the AI's move is shown after at least 350 ms of "thinking" (unless the speed is Instant), so replies
   don't feel instantaneous. The AI's move is matched against the position's legal moves before it's played.
+
+## Phase 5: run loop
+
+- **Structure:** a run starts straight in Act 1, Battle 1 (there's nothing to buy with 0g). Each act is 3 battles and a
+  boss. After a win: battle-win gold (5, or 8 for a boss), then interest, then a reward, then camp, then the next battle.
+- **Interest** is computed after the battle-win gold is added: +1g per 5g held, capped at +5g (`run.interestCap`, for relics).
+- **Draws** (stalemate, repetition, etc.) end with no win gold but with interest; you visit camp and refight the same
+  battle on a new layout. Pieces lost in the draw stay lost. That way you can't skip a boss by drawing.
+- **Rewards** (until relics exist in Phase 6): gold (4/6/8 by act, doubled after a boss) or a free recruit (only offered
+  if the army has room).
+- **Carrying pieces:** survivors keep their type (promotions stick) and their abilities. Per-battle uses and cooldowns
+  reset at the next battle; once-per-run uses (Second Wind) persist. Pieces that appeared during the battle (Hydra
+  pawns, revived pawns) join the army if they survive. Order of priority when over the cap: original survivors,
+  recruits bought mid-battle, then spawned pieces; anything beyond the act's army cap is dropped.
+- **Shop:** 4 ability slots, each rolled by rarity odds from abilities that fit a piece type you own (no duplicates in
+  one stock), plus 1 recruit slot. New stock at every battle; purchased stock stays sold until a reroll or the next
+  battle. The first reroll each battle is free, then 2g. The same stock carries into camp.
+- **Buying mid-battle** (abilities or recruits) ends your turn, via the engine's `endTurn`. It's refused off-turn, while
+  in check (passing would leave the king en prise), and mid-Royal-Decree. Browsing, rerolling and selling never cost the
+  turn. Recruits bought mid-battle join at the next battle; ones bought in camp join immediately.
+- **Army cap** is checked against the current act's cap (8/11/16). In camp after a boss, that's already the next act's cap.
+- **Hazard squares:** a pawn that moves onto one (by its own move, a swap or a push) is destroyed, with no gold to
+  anyone. Other pieces are safe, spawned pawns aren't affected, and a pawn that promotes on a hazard is no longer a pawn.
+- **Terrain layout:** blocked and hazard squares come in point-symmetric pairs (a square and its mirror through the
+  centre), only in the ranks between the two home zones, so neither side is favoured. Act 1: 0–1 pairs of each; Act 2:
+  0–2 blocked, 1–2 hazard; Act 3: 1–2 blocked, 1–3 hazard.
+- **Placement:** pawns go to the front home rank 80% of the time; other pieces fill the remaining home squares at random.
+- **No immediate forced loss** is checked as "neither side has a mate in one from the start", on top of the earlier
+  fairness tiers. Starts where either side can capture on move one are now rare (under 1%).
+- **Bosses** (until Phase 6) field one more piece than the act's maximum and use boss AI difficulty.
+- **Saving:** the whole run (including the battle in progress) is saved after every change to IndexedDB, falling back
+  to localStorage. A finished run's save is deleted when its summary is shown. Embers (meta currency) are Phase 7; the
+  summary shows run stats.
