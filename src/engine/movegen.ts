@@ -177,16 +177,23 @@ export function generatePieceMoves(state: GameState, piece: Piece, out: Move[], 
   else generatePatternMoves(state, piece, moves);
 
   if (piece.abilities.length > 0) {
-    const seen = new Set(moves.map(moveKey));
+    // Duplicates are dropped: a base move always wins, and between abilities an unlimited one
+    // beats a limited one, so a once-per-battle use is never spent on something free.
+    const seen = new Map<string, number>(moves.map((m, i) => [moveKey(m), i]));
+    const limited = (m: Move) => m.ability !== undefined && getAbility(m.ability).limit !== undefined;
     for (const instance of piece.abilities) {
       const def = getAbility(instance.id);
       if (!def.hooks.extraMoves || !isReady(instance, def)) continue;
       for (const pm of def.hooks.extraMoves({ state, piece, instance, forAttack })) {
         const m: Move = { ...pm, pieceId: piece.id, from: piece.square, ability: def.id };
         const key = moveKey(m);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        moves.push(m);
+        const at = seen.get(key);
+        if (at === undefined) {
+          seen.set(key, moves.length);
+          moves.push(m);
+        } else if (limited(moves[at]!) && !def.limit) {
+          moves[at] = m;
+        }
       }
     }
   }
