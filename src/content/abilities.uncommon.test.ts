@@ -167,3 +167,14 @@ describe('Royal Step', () => {
     expect(dests(pos('4k/5/5/5/K3r w', { a1: ['royalStep'] }), 'a1', 'royalStep')).toEqual(['a3', 'c3']);
   });
 });
+
+describe('Battering Ram and hazards', () => {
+  it("pushes ordinary pieces into a hazard (destroying them) but never shoves a king into one", () => {
+    // Ram on c2; enemy knight c3 with a hazard behind it on c4.
+    const s = pos('4k/2h2/2n2/2R2/4K w', { c2: ['batteringRam'] });
+    const res = play(s, 'c2c2', { ability: 'batteringRam', target: 'c3' });
+    expect(res.events).toContainEqual(expect.objectContaining({ type: 'pieceDestroyed', cause: 'hazard', pieceType: 'knight' }));
+    const king = pos('4K/5/2h2/2k2/2R2/5 w', { c2: ['batteringRam'] });
+    expect(movesFrom(king, 'c2').filter((m) => m.ability === 'batteringRam')).toEqual([]);
+  });
+});

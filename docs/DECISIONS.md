@@ -271,8 +271,12 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
 
 ## Playtest feedback (after Phase 7)
 
-- **Hazards stay pawn-only,** as the design doc's example says, but the square now shows a faint pawn, and long-pressing
-  (or right-clicking) any hazard or blocked square explains its rule. Hydra pawns no longer split onto hazard squares,
+- **Hazards now destroy any piece** that ends its move on one (changed at the player's request; the design doc's
+  example only mentioned pawns). Long-pressing (or right-clicking) any hazard or blocked square explains its rule.
+  Consequences: a king can never step onto a hazard, since losing your own king is illegal. Battering Ram can't shove an
+  enemy king onto one (that would be an instant win). Second Wind never rescues a king onto one. Shrinking Board pushes
+  pieces to non-hazard squares when it can. Pieces sliding or jumping over a hazard are safe, and spawned pieces are
+  spared because they didn't move there. Hydra pawns no longer split onto hazard squares,
   where they used to sit unharmed (they hadn't moved there, so they didn't fall), which looked like a bug.
 - **Shop filtering:** with a piece selected, the shop lists only the abilities that can go on that piece's type
   (slot numbers unchanged). With nothing selected it lists everything, so you can still browse. Recruit and relic

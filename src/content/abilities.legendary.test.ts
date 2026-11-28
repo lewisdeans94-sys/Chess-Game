@@ -104,3 +104,13 @@ describe('Hydra and hazards', () => {
     expect(spawned).not.toContain('b2');
   });
 });
+
+describe('Second Wind and hazards', () => {
+  it('never rescues the king onto a hazard square', () => {
+    // Back-rank mate; every square but the hazards is unsafe or occupied, so the king lands on a non-hazard square.
+    const s = pos('4k/3pp/hhhhh/5/K1R2 w', { e5: ['secondWind'] }, { seed: 'wind' });
+    const res = play(s, 'c1c5');
+    const king = res.state.pieces[idAt(s, 'e5')]!;
+    expect(res.state.terrain[king.square]).not.toBe('hazard');
+  });
+});

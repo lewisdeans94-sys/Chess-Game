@@ -70,11 +70,14 @@ function shrink(fx: Effects): void {
       const dx = x === 0 ? 1 : x === w - 1 ? -1 : 0;
       const dy = y === 0 ? 1 : y === h - 1 ? -1 : 0;
       const inward = toSquare(w, x + dx, y + dy);
-      let dest: Square | null = !onRing(inward) && fx.isFree(inward) ? inward : null;
-      if (dest === null) {
+      // Inward if that square is free and safe; otherwise the nearest free inner square, avoiding hazards when possible.
+      const safe = (sq: Square) => !onRing(sq) && fx.isFree(sq) && fx.terrainAt(sq) !== 'hazard';
+      let dest: Square | null = safe(inward) ? inward : null;
+      for (const allowHazard of [false, true]) {
+        if (dest !== null) break;
         let best = Infinity;
         for (let sq = 0; sq < w * h; sq++) {
-          if (onRing(sq) || !fx.isFree(sq)) continue;
+          if (onRing(sq) || !fx.isFree(sq) || (!allowHazard && fx.terrainAt(sq) === 'hazard')) continue;
           const d = distance(fx, sq, p.square);
           if (d < best) {
             best = d;

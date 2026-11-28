@@ -228,8 +228,9 @@ class Draft implements Effects {
   }
 
   /**
-   * Terrain: a pawn that moved onto a hazard square during this action is destroyed. Pieces that
-   * appeared this action (spawns) are spared: they didn't move there.
+   * Terrain: any piece that moved onto a hazard square during this action is destroyed. Pieces
+   * that appeared this action (spawns) are spared: they didn't move there. A king can't do this
+   * voluntarily: losing your own king makes the move illegal.
    */
   applyHazards(): void {
     for (let sq = 0; sq < this.squares.length; sq++) {
@@ -237,7 +238,7 @@ class Draft implements Effects {
       const id = this.squares[sq];
       const p = id == null ? undefined : this.pieces[id];
       const was = id == null ? undefined : this.before.pieces[id];
-      if (!p || !was || p.type !== 'pawn' || was.square === sq) continue;
+      if (!p || !was || was.square === sq) continue;
       this.detach(p.id);
       this.emit({ type: 'pieceDestroyed', pieceId: p.id, pieceType: p.type, side: p.side, square: sq, abilityId: null, cause: 'hazard', by: null });
     }

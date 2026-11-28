@@ -14,8 +14,7 @@ export type Square = number;
 /**
  * normal  – an ordinary square.
  * blocked – impassable: nothing may stand on it, sliders stop before it (leapers may jump over).
- * hazard  – a pawn that ends its move here (or is moved here by a swap or push) is destroyed.
- *           Other pieces may stand on it safely.
+ * hazard  – any piece that ends its move here (or is moved here by a swap or push) is destroyed.
  */
 export type Terrain = 'normal' | 'blocked' | 'hazard';
 

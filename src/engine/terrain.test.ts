@@ -27,11 +27,22 @@ describe('hazard squares', () => {
     expect(res.state.halfmoveClock).toBe(0);
   });
 
-  it('only affect pawns', () => {
-    const s = fromFen('4k/5/2h2/5/K1R2 w');
+  it('destroy any piece that ends its move there', () => {
+    const s = fromFen('4k/4p/2h2/5/K1R2 w');
     const res = mv(s, 'c1', 'c3');
-    expect(res.state.squares[parseSquare(s, 'c3')]).not.toBeNull();
-    expect(res.events.map((e) => e.type)).toEqual(['moved']);
+    expect(res.state.squares[parseSquare(s, 'c3')]).toBeNull();
+    expect(res.events.map((e) => e.type)).toEqual(['moved', 'pieceDestroyed']);
+    expect(res.events[1]).toMatchObject({ cause: 'hazard', pieceType: 'rook' });
+  });
+
+  it("a king can never step onto one (losing your own king isn't legal)", () => {
+    const s = fromFen('4k/4p/5/1h3/K4 w');
+    expect(legalMoves(s).some((m) => m.to === parseSquare(s, 'b2'))).toBe(false);
+  });
+
+  it('a piece sliding over a hazard without stopping is safe', () => {
+    const res = mv(fromFen('4k/4p/5/2h2/K1R2 w'), 'c1', 'c4');
+    expect(res.events.some((e) => e.type === 'pieceDestroyed')).toBe(false);
   });
 
   it('a pawn passing over a hazard with a double step is safe; landing on one is not', () => {
@@ -41,9 +52,9 @@ describe('hazard squares', () => {
     expect(onto.events.some((e) => e.type === 'pieceDestroyed')).toBe(true);
   });
 
-  it('a pawn promoting on a hazard is safe (it is no longer a pawn)', () => {
-    const res = applyMove(fromFen('k1h2/2P2/5/5/4K w'), { from: 17, to: 22, promotion: 'queen' });
-    expect(res.ok && res.events.some((e) => e.type === 'pieceDestroyed')).toBe(false);
+  it('a pawn promoting on a hazard is destroyed too', () => {
+    const res = applyMove(fromFen('k1h2/2P2/5/4p/4K w'), { from: 17, to: 22, promotion: 'queen' });
+    expect(res.ok && res.events.some((e) => e.type === 'pieceDestroyed')).toBe(true);
   });
 
   it('the AI-facing move list still offers the suicidal step (it is legal)', () => {

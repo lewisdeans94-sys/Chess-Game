@@ -235,6 +235,7 @@ const UNCOMMON: AbilityDef[] = [
         if (!victim || victim.side === piece.side) continue;
         const dest = offset(state, victimSq, dx, dy);
         if (dest === null || !isPassable(state, dest) || pieceAt(state, dest) || strandsPawn(state, victim, dest)) continue;
+        if (victim.type === 'king' && state.terrain[dest] === 'hazard') continue; // no instant wins by shoving a king into a hazard
         out.push({ to: piece.square, capture: null, target: victimSq });
       }
       return out;
@@ -498,7 +499,7 @@ const LEGENDARY: AbilityDef[] = [
       onCheckmated: (fx, king) => {
         const safe: Square[] = [];
         for (let sq = 0; sq < fx.before.squares.length; sq++) {
-          if (fx.isFree(sq) && isSafeSquare(fx.before, king.id, sq)) safe.push(sq);
+          if (fx.isFree(sq) && fx.terrainAt(sq) !== 'hazard' && isSafeSquare(fx.before, king.id, sq)) safe.push(sq);
         }
         if (safe.length === 0) return false;
         fx.trigger(king.id, 'secondWind');

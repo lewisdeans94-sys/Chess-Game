@@ -210,7 +210,7 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
             </div>
             <p className="muted small">
               {b.game.terrain[infoSquare] === 'hazard'
-                ? 'A pawn that ends its move here is destroyed (no gold for anyone). Other pieces can stand here safely.'
+                ? 'Any piece that ends its move here is destroyed (no gold for anyone). Your king can never step here. Pieces can slide or jump over it safely.'
                 : 'Nothing can stand here, and sliding pieces stop before it. Knights can jump over it.'}
             </p>
           </div>
