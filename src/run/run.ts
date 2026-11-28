@@ -26,7 +26,11 @@ import {
   SHOP_RELIC_CHANCE,
   SHOP_RELIC_PRICE,
   WAR_CHEST_INTEREST_CAP,
+  ARMY_BY_ID,
+  DIFFICULTY_TIERS,
+  EMBERS,
   type Act,
+  type ArmyId,
   type BossId,
   type ModifierId,
   type RelicId,
@@ -62,7 +66,7 @@ import { generateBattle, TEMPORARY_PIECE_PREFIX, type FairnessTier } from './bat
  * move and resumed exactly.
  */
 
-export const RUN_VERSION = 2;
+export const RUN_VERSION = 3;
 
 export type RecruitType = Exclude<PieceType, 'king'>;
 
@@ -112,6 +116,16 @@ export interface BattleSummary {
   piecesLost: number;
 }
 
+export interface EmberBreakdown {
+  battles: number;
+  bosses: number;
+  captures: number;
+  victory: number;
+  /** Tier multiplier applied to the sum (rounded down). */
+  multiplier: number;
+  total: number;
+}
+
 export interface RunStats {
   battlesWon: number;
   bossesBeaten: number;
@@ -148,6 +162,16 @@ export interface RunState {
   relics: RelicId[];
   /** Abilities bought this run (Fast Learner makes every 3rd free). */
   abilitiesBought: number;
+  /** Unique id, so a finished run's Embers are only ever awarded once. */
+  id: string;
+  /** Meta-progression difficulty tier (0 = base). */
+  tier: number;
+  armyId: ArmyId;
+  /** Abilities the shop may offer (the profile's unlocked pool when the run began). */
+  abilityPool: AbilityId[];
+  startingRelic: RelicId | null;
+  /** Set when the run ends (won or lost): the Embers it earned. */
+  embers: EmberBreakdown | null;
 }
 
 export type RunResult = { ok: true; run: RunState; events: GameEvent[] } | { ok: false; reason: string };
@@ -203,8 +227,15 @@ function uidOf(pieceId: PieceId): number | null {
 // Shop and rewards
 // ---------------------------------------------------------------------------
 
-export function rollShop(armyTypes: ReadonlySet<PieceType>, rng: Rng, relics: readonly RelicId[] = [], keepRelic?: ShopState['relic']): ShopState {
-  const fits = (a: (typeof ABILITIES)[number]) => a.pieces.some((t) => armyTypes.has(t));
+export function rollShop(
+  armyTypes: ReadonlySet<PieceType>,
+  rng: Rng,
+  relics: readonly RelicId[] = [],
+  keepRelic?: ShopState['relic'],
+  pool?: readonly AbilityId[],
+): ShopState {
+  const allowed = pool ? new Set(pool) : null;
+  const fits = (a: (typeof ABILITIES)[number]) => (!allowed || allowed.has(a.id)) && a.pieces.some((t) => armyTypes.has(t));
   const chosen = new Set<AbilityId>();
   const rarityWeights = RARITY_ORDER.map((r) => ({ value: r, weight: RARITIES[r].shopOdds }));
   for (let i = 0; i < SHOP_ABILITY_SLOTS; i++) {
@@ -282,8 +313,23 @@ export function acquireRelic(run: RunState, id: RelicId): RunState {
 // Lifecycle
 // ---------------------------------------------------------------------------
 
-export function newRun(opts: { seed: string; army?: readonly PieceType[] }): RunState {
-  const types = opts.army ?? DEFAULT_ARMY;
+export interface NewRunOptions {
+  seed: string;
+  /** Unique run id (defaults to one derived from the seed). */
+  id?: string;
+  armyId?: ArmyId;
+  /** Explicit army (overrides `armyId`; used by tests). */
+  army?: readonly PieceType[];
+  startingRelic?: RelicId | null;
+  tier?: number;
+  /** The shop pool (defaults to every ability). */
+  abilityPool?: readonly AbilityId[];
+}
+
+export function newRun(opts: NewRunOptions): RunState {
+  const armyId: ArmyId = opts.armyId ?? 'standard';
+  const types = opts.army ?? ARMY_BY_ID[armyId]?.pieces ?? DEFAULT_ARMY;
+  const tier = Math.max(0, Math.min(DIFFICULTY_TIERS.length - 1, opts.tier ?? 0));
   const army = types.map((type, i) => ({ uid: i + 1, type, abilities: [] }));
   const base: RunState = {
     version: RUN_VERSION,
@@ -305,8 +351,14 @@ export function newRun(opts: { seed: string; army?: readonly PieceType[] }): Run
     stats: { battlesWon: 0, bossesBeaten: 0, enemiesCaptured: 0, piecesLost: 0, goldEarned: 0, movesPlayed: 0 },
     relics: [],
     abilitiesBought: 0,
+    id: opts.id ?? `run:${opts.seed}`,
+    tier,
+    armyId,
+    abilityPool: [...(opts.abilityPool ?? ABILITIES.map((a) => a.id))],
+    startingRelic: opts.startingRelic ?? null,
+    embers: null,
   };
-  return startBattle(base);
+  return startBattle(opts.startingRelic ? acquireRelic(base, opts.startingRelic) : base);
 }
 
 /** Generate the next battle from the current act/index and army, and restock the shop. */
@@ -315,11 +367,21 @@ export function startBattle(run: RunState): RunState {
   const seed = `${run.seed}:a${run.act}:b${run.battleIndex}:t${run.attempt}`;
   const player = run.army.map((p) => ({ type: p.type, id: pieceIdFor(p.uid), abilities: resetForBattle(p.abilities) }));
   const { value, rng } = withRng(run, (r) => {
-    const modifiers = boss ? [] : r.shuffle(MODIFIERS.map((m) => m.id)).slice(0, MODIFIERS_PER_BATTLE[run.act]);
-    const shop = rollShop(new Set(run.army.map((p) => p.type)), r, run.relics);
+    const count = MODIFIERS_PER_BATTLE[run.act] + (DIFFICULTY_TIERS[run.tier]?.extraModifiers ?? 0);
+    const modifiers = boss ? [] : r.shuffle(MODIFIERS.map((m) => m.id)).slice(0, count);
+    const shop = rollShop(new Set(run.army.map((p) => p.type)), r, run.relics, undefined, run.abilityPool);
     return { modifiers, shop };
   });
-  const generated = generateBattle({ act: run.act, boss, seed, player, gold: run.gold, relics: run.relics, modifiers: value.modifiers });
+  const generated = generateBattle({
+    act: run.act,
+    boss,
+    seed,
+    player,
+    gold: run.gold,
+    relics: run.relics,
+    modifiers: value.modifiers,
+    extraEnemyPieces: DIFFICULTY_TIERS[run.tier]?.extraEnemyPieces ?? 0,
+  });
   return {
     ...run,
     rng,
@@ -373,7 +435,8 @@ export function finishBattle(run: RunState): RunResult {
 
   if (outcome === 'loss') {
     const lastBattle: BattleSummary = { outcome, act, boss, goldFromBattle, winGold: 0, interest: 0, enemiesCaptured, piecesLost };
-    return { ok: true, run: { ...run, phase: 'lost', gold: goldFromBattle, lastBattle, stats, battle: null }, events: [] };
+    const ended: RunState = { ...run, phase: 'lost', gold: goldFromBattle, lastBattle, stats, battle: null };
+    return { ok: true, run: { ...ended, embers: embersFor(ended, false) }, events: [] };
   }
 
   // Survivors: original army pieces keep their uid (type may have changed by promotion); pieces that
@@ -402,7 +465,10 @@ export function finishBattle(run: RunState): RunResult {
   if (outcome === 'draw') return { ok: true, run: { ...next, phase: 'camp', attempt: run.attempt + 1 }, events: [] };
 
   next.stats = { ...next.stats, battlesWon: next.stats.battlesWon + 1, bossesBeaten: next.stats.bossesBeaten + (boss ? 1 : 0) };
-  if (boss && act === 3) return { ok: true, run: { ...next, phase: 'won' }, events: [] };
+  if (boss && act === 3) {
+    const won: RunState = { ...next, phase: 'won' };
+    return { ok: true, run: { ...won, embers: embersFor(won, true) }, events: [] };
+  }
   next = boss ? { ...next, act: nextAct, battleIndex: 0, attempt: 0 } : { ...next, battleIndex: run.battleIndex + 1, attempt: 0 };
   const { value: reward, rng } = withRng(next, (r) => rollRewards(next, r, act, boss));
   return { ok: true, run: { ...next, rng, phase: 'reward', reward }, events: [] };
@@ -422,6 +488,17 @@ export function chooseReward(run: RunState, index: number): RunResult {
     next = { ...next, army: [...run.army, { uid: run.nextUid, type: option.type, abilities: [] }], nextUid: run.nextUid + 1 };
   }
   return { ok: true, run: next, events: [] };
+}
+
+/** Embers a finished run earns: battles, bosses, captures and victory, scaled by the tier. */
+export function embersFor(run: Pick<RunState, 'stats' | 'tier'>, won: boolean): EmberBreakdown {
+  const battles = run.stats.battlesWon * EMBERS.perBattleWon;
+  const bosses = run.stats.bossesBeaten * EMBERS.perBossBeaten;
+  const captures = Math.floor(run.stats.enemiesCaptured / EMBERS.capturesPerEmber);
+  const victory = won ? EMBERS.forWinningTheRun : 0;
+  const multiplier = DIFFICULTY_TIERS[run.tier]?.emberMultiplier ?? 1;
+  const total = Math.max(EMBERS.minimum, Math.floor((battles + bosses + captures + victory) * multiplier));
+  return { battles, bosses, captures, victory, multiplier, total };
 }
 
 /** Leave camp for the next battle. */
@@ -516,7 +593,7 @@ export function rerollShop(run: RunState): RunResult {
   const gold = runGold(run);
   if (gold < cost) return fail(`Rerolling costs ${cost}g`);
   // A stocked relic stays: the 10% roll happens once per battle.
-  const { value: shop, rng } = withRng(run, (r) => rollShop(armyTypes(run), r, run.relics, run.shop.relic));
+  const { value: shop, rng } = withRng(run, (r) => rollShop(armyTypes(run), r, run.relics, run.shop.relic, run.abilityPool));
   const charged = setGold({ ...run, rng, shop: { ...shop, freeReroll: false } }, gold - cost);
   if (run.phase === 'battle' && charged.battle) charged.battle = { ...charged.battle, spent: charged.battle.spent + cost };
   return { ok: true, run: charged, events: [] };
@@ -603,6 +680,19 @@ export function migrateRun(value: unknown): RunState | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Record<string, unknown> & { version?: number };
   if (v.version === RUN_VERSION) return isRunState(v) ? v : null;
+  if (v.version === 2 && typeof v.seed === 'string' && Array.isArray(v.army)) {
+    const old = v as unknown as Omit<RunState, 'version' | 'id' | 'tier' | 'armyId' | 'abilityPool' | 'startingRelic' | 'embers'>;
+    return {
+      ...old,
+      version: RUN_VERSION,
+      id: `legacy:${old.seed}`,
+      tier: 0,
+      armyId: 'standard',
+      abilityPool: ABILITIES.map((a) => a.id),
+      startingRelic: null,
+      embers: null,
+    };
+  }
   if (v.version !== 1 || typeof v.seed !== 'string' || !Array.isArray(v.army)) return null;
   const old = v as unknown as Omit<RunState, 'version' | 'relics' | 'abilitiesBought'> & { shop: Omit<ShopState, 'relic'> };
   const battle = old.battle
@@ -614,5 +704,5 @@ export function migrateRun(value: unknown): RunState | null {
         state: { ...old.battle.state, sideAbilities: old.battle.state.sideAbilities ?? { white: [], black: [] } },
       }
     : null;
-  return { ...old, version: RUN_VERSION, relics: [], abilitiesBought: 0, shop: { ...old.shop, relic: null }, battle };
+  return migrateRun({ ...old, version: 2, relics: [], abilitiesBought: 0, shop: { ...old.shop, relic: null }, battle });
 }

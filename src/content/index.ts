@@ -22,3 +22,4 @@ export * from './relics';
 export * from './modifiers';
 export * from './bosses';
 export * from './armies';
+export * from './meta';

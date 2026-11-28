@@ -30,3 +30,13 @@ export function bossDifficulty(act: Act): AiDifficulty {
 export function difficultyFor(act: Act, boss = false): AiDifficulty {
   return boss ? bossDifficulty(act) : AI_DIFFICULTY[act];
 }
+
+/** A preset adjusted for a meta-progression difficulty tier (deeper search, fewer blunders). */
+export function tieredDifficulty(base: AiDifficulty, tier: { depthBonus: number; blunderFactor: number }): AiDifficulty {
+  return {
+    ...base,
+    minDepth: base.minDepth + tier.depthBonus,
+    maxDepth: base.maxDepth + tier.depthBonus,
+    blunderChance: base.blunderChance * tier.blunderFactor,
+  };
+}

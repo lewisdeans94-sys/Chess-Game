@@ -65,6 +65,8 @@ export interface BattleSpec {
   relics?: readonly RelicId[];
   /** Enemy modifiers for this battle. */
   modifiers?: readonly ModifierId[];
+  /** Extra enemy pieces (difficulty tiers). */
+  extraEnemyPieces?: number;
 }
 
 /** Id prefix for pieces that exist for one battle only (Second Rank's pawn): they never join the army. */
@@ -246,6 +248,10 @@ export function generateBattle(spec: BattleSpec): GeneratedBattle {
   const difficulty = difficultyFor(spec.act, spec.boss);
   const boss = spec.boss ? BOSS_BY_ACT[spec.act] : null;
   const enemyArmy = boss?.army ? [...boss.army] : rollEnemyArmy(spec.act, spec.boss, rng);
+  // Difficulty tiers add pieces (pawns for the fixed Twin Queens army), within the enemy's home squares.
+  for (let i = 0; i < (spec.extraEnemyPieces ?? 0) && enemyArmy.length < size * 2; i++) {
+    enemyArmy.push(boss?.army ? 'pawn' : rng.weighted(Object.entries(ENEMY_PIECE_WEIGHTS[spec.act]).map(([type, weight]) => ({ value: type as PieceType, weight: weight ?? 0 }))));
+  }
   const relics = spec.relics ?? [];
   const modifiers = spec.boss ? [] : (spec.modifiers ?? []);
   const usurped = boss?.usurps ? strongestAbility(spec.player) : null;
