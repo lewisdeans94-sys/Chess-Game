@@ -25,8 +25,10 @@ import {
   type RunState,
 } from '../../run/run';
 import { BattleScreen, type BattleController, type Settings } from '../battle/BattleScreen';
-import { PieceIcon } from '../battle/Board';
+import { Card } from '../cards/Card';
 import { Modal } from '../Modal';
+import { Paths, PieceLayers, pieceLayers, PixelPiece } from '../PixelArt';
+import { iconPixels } from '../../theme';
 import { clearRun, saveRun } from '../save';
 import { ShopPanel } from './ShopPanel';
 import { embersText } from '../meta/format';
@@ -266,6 +268,7 @@ function RunBattle({
               shop={run.shop}
               gold={b.game.gold.white}
               mode="battle"
+              act={battle.act}
               blocker={blocker}
               target={piece ? { label: `your ${PIECE_LABEL[piece.type].toLowerCase()}`, type: piece.type, abilities: piece.abilities } : null}
               armyCount={run.army.length + run.pending.length}
@@ -316,6 +319,10 @@ function BattleSummaryCard({ summary }: { summary: BattleSummary }) {
   );
 }
 
+function rewardName(r: NonNullable<RunState['reward']>[number]): string {
+  return r.kind === 'gold' ? `${r.amount} gold` : r.kind === 'relic' ? RELIC_BY_ID[r.id].name : `a free ${PIECE_LABEL[r.type].toLowerCase()}`;
+}
+
 /**
  * After a won battle: the summary stays on screen behind a centred pop-up that has to be dealt with
  * before the run moves on. Pick one reward, or skip (tap twice, so a stray tap can't throw it away).
@@ -328,32 +335,30 @@ function RewardScreen({ run, onChoose, onSkip, message }: { run: RunState; onCho
       {run.lastBattle && <BattleSummaryCard summary={run.lastBattle} />}
       <RelicBar relics={run.relics} />
       <Modal title="Choose a reward" subtitle={run.lastBattle?.boss ? 'Boss defeated! Take one relic.' : 'Battle won! Take one.'} className="modal-wide">
-        <div className="reward-grid">
+        <div className="card-row reward-cards">
           {run.reward!.map((r, i) => {
             const blocked = r.kind === 'recruit' && full;
-            return (
-              <button type="button" key={i} className={`reward reward-${r.kind}`} onClick={() => onChoose(i)} disabled={blocked}>
-                {r.kind === 'gold' ? (
-                  <>
-                    <span className="reward-art coin-big" aria-hidden />
-                    <strong>+{r.amount} gold</strong>
-                    <span className="muted small">You have {run.gold}g</span>
-                  </>
-                ) : r.kind === 'relic' ? (
-                  <>
-                    <span className="reward-art relic-gem" aria-hidden />
-                    <strong>{RELIC_BY_ID[r.id].name}</strong>
-                    <span className="small">{RELIC_BY_ID[r.id].description}</span>
-                    <span className="muted small">Relic · lasts the whole run</span>
-                  </>
-                ) : (
-                  <>
-                    <PieceIcon type={r.type} className="reward-art" />
-                    <strong>Free {PIECE_LABEL[r.type].toLowerCase()}</strong>
-                    <span className="muted small">{blocked ? 'Your army is full' : 'Joins your army now'}</span>
-                  </>
-                )}
+            const take = (
+              <button type="button" className="pxbtn" onClick={() => onChoose(i)} disabled={blocked} aria-label={`Take ${rewardName(r)}`}>
+                Take
               </button>
+            );
+            return r.kind === 'gold' ? (
+              <Card key={i} kind="recruit" name={`+${r.amount} gold`} fits="Gold" description={`Spend it in the shop. You have ${run.gold}g.`} art={<Paths paths={iconPixels('gold')} />} act={run.act} size="sm" footer={take} />
+            ) : r.kind === 'relic' ? (
+              <Card key={i} kind="relic" name={RELIC_BY_ID[r.id].name} fits="Relic · whole run" description={RELIC_BY_ID[r.id].description} art={<Paths paths={iconPixels('relic')} />} act={run.act} size="sm" footer={take} />
+            ) : (
+              <Card
+                key={i}
+                kind="recruit"
+                name={`Free ${PIECE_LABEL[r.type].toLowerCase()}`}
+                fits="Joins your army"
+                description={blocked ? 'Your army is full.' : `A ${PIECE_LABEL[r.type].toLowerCase()} joins your army now.`}
+                art={<PieceLayers layers={pieceLayers(r.type, 'white', [], run.act)} />}
+                act={run.act}
+                size="sm"
+                footer={take}
+              />
             );
           })}
         </div>
@@ -401,6 +406,7 @@ function CampScreen({ run, act, message, onExit }: { run: RunState; act(res: Run
               onClick={() => setTargetUid(p.uid === targetUid ? null : p.uid)}
               aria-pressed={p.uid === targetUid}
             >
+              <PixelPiece type={p.type} abilities={p.abilities.map((a) => a.id)} act={run.act} className="army-sprite" />
               <strong>{PIECE_LABEL[p.type]}</strong>
               <span className="army-abilities">
                 {p.abilities.length === 0
@@ -423,6 +429,7 @@ function CampScreen({ run, act, message, onExit }: { run: RunState; act(res: Run
         shop={run.shop}
         gold={run.gold}
         mode="camp"
+        act={run.act}
         blocker={null}
         target={target ? { label: `your ${PIECE_LABEL[target.type].toLowerCase()}`, type: target.type, abilities: target.abilities } : null}
         armyCount={run.army.length}

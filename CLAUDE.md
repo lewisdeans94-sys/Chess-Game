@@ -81,6 +81,7 @@ docs/
 | `palettes.ts` | Piece palettes (cream/slate), item materials, the three act themes (sky, squares, rim light, accent), dithering helpers. |
 | `items.ts` | `ITEM_ART`: every ability's item (hand, back, base) or engraving, with slot limits. A test checks all 36 have art. |
 | `compose.ts` | `composePiece` / `composeItem`: sprite + items → layers of SVG path data in 18×18 square pixels; `placeItems`. |
+| `cards.ts` | Card frames (36×56 card pixels) per rarity, relic and recruit; art-window backdrop; relic/gold icons. |
 
 ### AI modules (`src/ai`)
 
@@ -107,6 +108,7 @@ docs/
 | `content/armies.ts` | Board size per act, enemy army sizes and piece odds, default starting army, army caps. |
 | `ui/App.tsx` | Menu (continue/new run, quick skirmish, seed), settings persistence, quick-play wrapper. |
 | `ui/PixelArt.tsx` | Memoised pixel pieces and items as SVG (`PixelPiece`, `PixelItem`, `PieceLayers`). |
+| `ui/cards/Card.tsx` | `Card` and `AbilityCard`: pixel cards used by the shop, rewards and unlocks (sizes `sm`/`md`). |
 | `ui/Modal.tsx` | Centred pop-up for decisions you must make before carrying on (promotion, rewards); no backdrop dismiss. |
 | `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker. |
 | `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |

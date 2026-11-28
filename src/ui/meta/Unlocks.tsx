@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ABILITY_BY_ID, DIFFICULTY_TIERS, LOCKED_ABILITIES, RARITIES, RELICS, STARTING_ARMIES, STARTING_RELIC_UNLOCK_COST } from '../../content';
+import { ABILITY_BY_ID, DIFFICULTY_TIERS, LOCKED_ABILITIES, RELICS, STARTING_ARMIES, STARTING_RELIC_UNLOCK_COST } from '../../content';
 import { abilityUnlockCost, unlockAbility, unlockArmy, unlockStartingRelic, type ProfileResult, type ProfileState } from '../../meta/profile';
+import { AbilityCard } from '../cards/Card';
 import { embersText } from './format';
 
 /** Spend Embers on permanent unlocks. Unlocks add options, never raw power. */
@@ -32,22 +33,21 @@ export function Unlocks({ profile, onChange, onBack }: { profile: ProfileState; 
         {locked.length === 0 ? (
           <p className="muted small">Every ability is unlocked.</p>
         ) : (
-          <div className="option-grid">
+          <div className="card-row">
             {locked.map((id) => {
-              const def = ABILITY_BY_ID[id]!;
               const cost = abilityUnlockCost(id);
               return (
-                <article key={id} className="card" style={{ borderColor: RARITIES[def.rarity].glow }}>
-                  <header className="row spread">
-                    <strong>{def.name}</strong>
-                    <span className="price">{cost} ✦</span>
-                  </header>
-                  <div className="muted small">{def.rarity}</div>
-                  <p className="card-desc">{def.description}</p>
-                  <button type="button" disabled={profile.embers < cost} onClick={() => apply(unlockAbility(profile, id))}>
-                    Unlock
-                  </button>
-                </article>
+                <AbilityCard
+                  key={id}
+                  abilityId={id}
+                  act={1}
+                  size="sm"
+                  footer={
+                    <button type="button" className="pxbtn" disabled={profile.embers < cost} onClick={() => apply(unlockAbility(profile, id))} aria-label={`Unlock ${ABILITY_BY_ID[id]!.name} for ${cost} Embers`}>
+                      Unlock · {cost} ✦
+                    </button>
+                  }
+                />
               );
             })}
           </div>

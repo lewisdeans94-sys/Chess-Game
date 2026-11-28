@@ -1,6 +1,9 @@
-import { RARITIES, RECRUIT_PRICES, RELIC_BY_ID, SHOP_RELIC_PRICE } from '../../content';
+import { RECRUIT_PRICES, RELIC_BY_ID, SHOP_RELIC_PRICE } from '../../content';
 import { getAbility, loadoutProblem, sellValue, type AbilityId, type AbilityInstance, type PieceType } from '../../engine';
 import type { ShopState } from '../../run/run';
+import { iconPixels, type ActNumber } from '../../theme';
+import { AbilityCard, Card } from '../cards/Card';
+import { Paths, PieceLayers, pieceLayers, PixelItem } from '../PixelArt';
 
 const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
 
@@ -32,25 +35,34 @@ export interface ShopPanelProps {
   message?: string;
   /** Hide the "Shop" heading (when the panel sits inside its own collapsible header). */
   hideTitle?: boolean;
+  /** Act palette for the card art. */
+  act?: ActNumber;
 }
 
-function piecesText(pieces: readonly PieceType[]): string {
-  if (pieces.length === 6) return 'Any piece';
-  if (pieces.length === 5 && !pieces.includes('king')) return 'Any piece but the king';
-  return pieces.map((p) => PIECE_LABEL[p]).join(' or ');
+/** A pixel buy button with the price on a coin; red text when you can't afford it. */
+function BuyButton({ price, gold, disabled, label, onClick, free }: { price: number; gold: number; disabled: boolean; label: string; onClick(): void; free?: boolean }) {
+  const poor = gold < price;
+  return (
+    <button type="button" className={`pxbtn${poor ? ' poor' : ''}`} disabled={disabled} onClick={onClick} aria-label={`${label} for ${price} gold`}>
+      {free ? 'Take · free' : `Buy · ${price}g`}
+    </button>
+  );
 }
 
-export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCap, onBuy, onRecruit, onReroll, onSell, onBuyRelic, rerollCost, priceFor, message, hideTitle }: ShopPanelProps) {
+export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCap, onBuy, onRecruit, onReroll, onSell, onBuyRelic, rerollCost, priceFor, message, hideTitle, act = 1 }: ShopPanelProps) {
+  const size = mode === 'battle' ? 'sm' : 'md';
   // With a piece selected, only show abilities that can go on that type of piece (keeping slot numbers).
   const fitting = shop.abilities
     .map((offer, slot) => ({ offer, slot }))
     .filter(({ offer }) => !target || getAbility(offer.abilityId).pieces.includes(target.type));
+  const relic = shop.relic ? RELIC_BY_ID[shop.relic.id] : null;
+  const recruitPrice = shop.recruit ? RECRUIT_PRICES[shop.recruit.type] : 0;
   return (
-    <section className="shop" aria-label="Shop">
+    <section className={`shop shop-${mode}`} aria-label="Shop">
       <div className="row spread">
         {hideTitle ? <span /> : <h3>Shop</h3>}
-        <button type="button" onClick={onReroll} disabled={gold < rerollCost} aria-label={`Reroll the shop for ${rerollCost} gold`}>
-          Reroll {rerollCost === 0 ? '(free)' : `${rerollCost}g`}
+        <button type="button" className="pxbtn alt" onClick={onReroll} disabled={gold < rerollCost} aria-label={`Reroll the shop for ${rerollCost} gold`}>
+          Reroll · {rerollCost === 0 ? 'free' : `${rerollCost}g`}
         </button>
       </div>
       <p className="muted small shop-note">
@@ -68,71 +80,89 @@ export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCa
       {blocker && <p className="shop-blocker">{blocker}</p>}
       {message && <p className="shop-message" role="status">{message}</p>}
 
-      {target && fitting.length === 0 && (
-        <p className="muted small">Nothing in stock fits {target.label}. Reroll, or select another piece.</p>
-      )}
-      <div className="shop-grid">
+      {target && fitting.length === 0 && <p className="muted small">Nothing in stock fits {target.label}. Reroll, or select another piece.</p>}
+      <div className="card-row shop-cards">
         {fitting.map(({ offer, slot }) => {
           const def = getAbility(offer.abilityId);
           const price = target ? priceFor(target.abilities, def.id) : def.price;
           const problem = offer.sold ? 'Sold' : !target ? 'Choose a piece' : loadoutProblem(target.type, target.abilities, def.id);
-          const disabled = !!problem || !!blocker || gold < price;
+          const note = offer.sold
+            ? ''
+            : problem?.startsWith('This piece already')
+              ? 'Already has it'
+              : problem?.startsWith('A piece holds')
+                ? 'No free slot'
+                : problem === 'Choose a piece'
+                  ? 'Choose a piece first'
+                  : gold < price
+                    ? 'Not enough gold'
+                    : '';
           return (
-            <article key={offer.abilityId} className={`card${offer.sold ? ' sold' : ''}`} style={{ borderColor: RARITIES[def.rarity].glow }}>
-              <header className="row spread">
-                <strong>{def.name}</strong>
-                <span className="price">{price === 0 && target ? <span className="free-tag">Free</span> : `${price}g`}</span>
-              </header>
-              <div className="muted small">
-                {def.rarity} · {piecesText(def.pieces)}
-              </div>
-              <p className="card-desc">{def.description}</p>
-              <button type="button" disabled={disabled} onClick={() => onBuy(slot)} title={problem ?? undefined}>
-                {offer.sold ? 'Sold' : problem?.startsWith('This piece already') ? 'Already has it' : problem?.startsWith('A piece holds') ? 'No free slot' : 'Buy'}
-              </button>
-            </article>
+            <AbilityCard
+              key={offer.abilityId}
+              abilityId={def.id}
+              act={act}
+              size={size}
+              {...(target ? { on: target.type } : {})}
+              sold={offer.sold}
+              footer={
+                !offer.sold && (
+                  <>
+                    <BuyButton price={price} gold={gold} free={price === 0 && !!target} label={`Buy ${def.name}`} disabled={!!problem || !!blocker || gold < price} onClick={() => onBuy(slot)} />
+                    <span className="card-note">{note}</span>
+                  </>
+                )
+              }
+            />
           );
         })}
-        {shop.relic && (
-          <article className={`card relic-card${shop.relic.sold ? ' sold' : ''}`}>
-            <header className="row spread">
-              <strong>Relic: {RELIC_BY_ID[shop.relic.id].name}</strong>
-              <span className="price">{SHOP_RELIC_PRICE}g</span>
-            </header>
-            <p className="card-desc">{RELIC_BY_ID[shop.relic.id].description}</p>
-            <button type="button" disabled={shop.relic.sold || !!blocker || gold < SHOP_RELIC_PRICE} onClick={onBuyRelic}>
-              {shop.relic.sold ? 'Sold' : 'Buy relic'}
-            </button>
-          </article>
-        )}
         {shop.recruit && (
-          <article className={`card recruit${shop.recruit.sold ? ' sold' : ''}`}>
-            <header className="row spread">
-              <strong>Recruit: {PIECE_LABEL[shop.recruit.type]}</strong>
-              <span className="price">{RECRUIT_PRICES[shop.recruit.type]}g</span>
-            </header>
-            <div className="muted small">
-              Joins at the next battle · army {armyCount}/{armyCap}
-            </div>
-            <button
-              type="button"
-              disabled={shop.recruit.sold || !!blocker || gold < RECRUIT_PRICES[shop.recruit.type] || armyCount >= armyCap}
-              onClick={onRecruit}
-            >
-              {shop.recruit.sold ? 'Sold' : armyCount >= armyCap ? 'Army full' : 'Recruit'}
-            </button>
-          </article>
+          <Card
+            kind="recruit"
+            name="Recruit"
+            fits="Joins your army"
+            description={`A ${PIECE_LABEL[shop.recruit.type].toLowerCase()} joins at the next battle. Army ${armyCount} / ${armyCap}.`}
+            art={<PieceLayers layers={pieceLayers(shop.recruit.type, 'white', [], act)} />}
+            act={act}
+            size={size}
+            sold={shop.recruit.sold}
+            footer={
+              !shop.recruit.sold && (
+                <>
+                  <BuyButton price={recruitPrice} gold={gold} label={`Recruit a ${PIECE_LABEL[shop.recruit.type].toLowerCase()}`} disabled={!!blocker || gold < recruitPrice || armyCount >= armyCap} onClick={onRecruit} />
+                  <span className="card-note">{armyCount >= armyCap ? 'Army full' : ''}</span>
+                </>
+              )
+            }
+          />
+        )}
+        {shop.relic && relic && (
+          <Card
+            kind="relic"
+            name={relic.name}
+            fits="Relic · whole run"
+            description={relic.description}
+            art={<Paths paths={iconPixels('relic')} />}
+            act={act}
+            size={size}
+            sold={shop.relic.sold}
+            footer={!shop.relic.sold && <BuyButton price={SHOP_RELIC_PRICE} gold={gold} label={`Buy ${relic.name}`} disabled={!!blocker || gold < SHOP_RELIC_PRICE} onClick={onBuyRelic} />}
+          />
         )}
       </div>
 
       {target && target.abilities.length > 0 && (
         <div className="sell">
-          <div className="muted small">Sell from {target.label} (half price):</div>
-          <div className="row wrap">
+          <div className="muted small">Sell from {target.label} (half price back):</div>
+          <div className="sell-list">
             {target.abilities.map((a) => (
-              <button type="button" key={a.id} className="ghost" onClick={() => onSell(a.id)}>
-                Sell {getAbility(a.id).name} +{sellValue(a.id)}g
-              </button>
+              <div key={a.id} className="sell-row">
+                <PixelItem abilityId={a.id} act={act} className="sell-icon" />
+                <span>{getAbility(a.id).name}</span>
+                <button type="button" className="pxbtn alt" onClick={() => onSell(a.id)} aria-label={`Sell ${getAbility(a.id).name} for ${sellValue(a.id)} gold`}>
+                  +{sellValue(a.id)}g
+                </button>
+              </div>
             ))}
           </div>
         </div>

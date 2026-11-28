@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RARITIES } from '../../content';
 import { getAbility, isReady, squareName, type AbilityInstance, type GameState, type PieceType } from '../../engine';
 import { Modal } from '../Modal';
+import { PixelItem } from '../PixelArt';
 import { Board, PieceIcon } from './Board';
 import { statusText } from './describe';
 import { visibleSquares } from './fog';
@@ -53,7 +54,7 @@ function AbilityList({ abilities }: { abilities: AbilityInstance[] }) {
         const def = getAbility(a.id);
         return (
           <li key={a.id}>
-            <span className="badge-dot" style={{ background: RARITIES[def.rarity].glow }} aria-hidden />
+            <PixelItem abilityId={a.id} className="ability-icon" />
             <strong>{def.name}</strong> <span className="muted">· {def.rarity} · {abilityState(a)}</span>
             <div className="ability-desc">{def.description}</div>
           </li>

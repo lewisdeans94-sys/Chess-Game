@@ -613,10 +613,21 @@ button.action {
 }
 .army-piece {
   display: grid;
-  gap: 6px;
+  grid-template-columns: 54px 1fr;
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: center;
   text-align: left;
-  padding: 10px 12px;
+  padding: 8px 12px 8px 8px;
   background: var(--panel-2);
+}
+.army-piece .army-sprite {
+  grid-row: span 2;
+  width: 54px;
+  height: 54px;
+}
+.army-piece strong {
+  font-family: var(--pixel-font);
 }
 .army-piece.on {
   outline: 3px solid var(--accent);
@@ -983,4 +994,203 @@ button:disabled {
   .promo-grid {
     grid-template-columns: repeat(4, 1fr);
   }
+}
+
+/* ---------- Pixel cards (abilities, relics, recruits) ---------- */
+:root {
+  --pixel-font: 'Pixelify Sans', system-ui, sans-serif;
+}
+.card-slot {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: calc(2 * var(--u));
+  font-family: var(--pixel-font);
+}
+.pcard {
+  position: relative;
+  width: calc(36 * var(--u));
+  height: calc(56 * var(--u));
+  color: #f6ead7;
+  transition: transform 150ms ease;
+}
+.pcard-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pcard-name {
+  position: absolute;
+  inset: calc(1 * var(--u)) calc(2 * var(--u)) auto;
+  height: calc(6 * var(--u));
+  display: grid;
+  place-items: center;
+  color: var(--plate-text);
+  font-weight: 700;
+  font-size: calc(3.2 * var(--u));
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pcard-limit {
+  position: absolute;
+  left: calc(5 * var(--u));
+  top: calc(10 * var(--u));
+  padding: 0 calc(1 * var(--u)) calc(0.3 * var(--u));
+  background: rgba(26, 18, 32, 0.8);
+  font-size: calc(2.4 * var(--u));
+  font-weight: 600;
+}
+.pcard-fits {
+  position: absolute;
+  inset: calc(31 * var(--u)) calc(4 * var(--u)) auto;
+  text-align: center;
+  font-size: calc(2.5 * var(--u));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #b9aecb;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pcard-desc {
+  position: absolute;
+  inset: calc(36 * var(--u)) calc(4.6 * var(--u)) auto;
+  height: calc(13.4 * var(--u));
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: calc(2.8 * var(--u));
+  line-height: 1.18;
+}
+.pcard-desc.long {
+  font-size: calc(2.5 * var(--u));
+  line-height: 1.12;
+}
+.pcard.lift,
+.card-slot:hover .pcard:not(.sold),
+.card-slot:focus-within .pcard:not(.sold) {
+  transform: translateY(calc(-2 * var(--u)));
+}
+.pcard.lift::after,
+.card-slot:hover .pcard:not(.sold)::after,
+.card-slot:focus-within .pcard:not(.sold)::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--u));
+  z-index: -1;
+  background: var(--glow);
+  opacity: 0.55;
+  clip-path: polygon(
+    var(--u) 0, calc(100% - var(--u)) 0, calc(100% - var(--u)) var(--u), 100% var(--u), 100% calc(100% - var(--u)),
+    calc(100% - var(--u)) calc(100% - var(--u)), calc(100% - var(--u)) 100%, var(--u) 100%, var(--u) calc(100% - var(--u)),
+    0 calc(100% - var(--u)), 0 var(--u), var(--u) var(--u)
+  );
+}
+.pcard.sold {
+  filter: grayscale(0.85) brightness(0.55);
+}
+.pcard-stamp {
+  position: absolute;
+  inset: calc(17 * var(--u)) 0 auto;
+  text-align: center;
+  font-size: calc(5 * var(--u));
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  background: #8a2427;
+  border-block: var(--u) solid #1a1220;
+}
+/* Pixel button: square corners, ink outline drawn with shadows, light top and dark bottom. */
+.pxbtn {
+  font-family: var(--pixel-font);
+  font-weight: 600;
+  font-size: 1rem;
+  min-height: var(--tap);
+  padding: 4px 14px 6px;
+  border: 0;
+  border-radius: 0;
+  color: #1a1220;
+  background: var(--gold);
+  box-shadow: inset 0 -4px 0 0 #c48a22, inset 0 4px 0 0 #ffeaa0, 0 -3px 0 0 #1a1220, 0 3px 0 0 #1a1220, -3px 0 0 0 #1a1220, 3px 0 0 0 #1a1220;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.pxbtn:disabled {
+  background: #5a5068;
+  color: #cfc4dc;
+  box-shadow: inset 0 -4px 0 0 #3f3750, inset 0 4px 0 0 #6d6280, 0 -3px 0 0 #1a1220, 0 3px 0 0 #1a1220, -3px 0 0 0 #1a1220, 3px 0 0 0 #1a1220;
+  cursor: not-allowed;
+}
+.pxbtn.alt {
+  background: #b4a3cc;
+  box-shadow: inset 0 -4px 0 0 #7d6a99, inset 0 4px 0 0 #ddd2ec, 0 -3px 0 0 #1a1220, 0 3px 0 0 #1a1220, -3px 0 0 0 #1a1220, 3px 0 0 0 #1a1220;
+}
+.pxbtn .coin {
+  width: 12px;
+  height: 12px;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25), 0 0 0 2px #3a2010;
+}
+.pxbtn.poor {
+  color: #8a2427;
+}
+.card-note {
+  font-family: system-ui, sans-serif;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: center;
+  max-width: calc(36 * var(--u));
+  min-height: 1em;
+}
+.card-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 14px;
+  justify-content: center;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sell-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+.sell-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--pixel-font);
+}
+.sell-row span {
+  flex: 1;
+}
+.sell-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.ability-icon {
+  width: 32px;
+  height: 32px;
+  vertical-align: middle;
+  margin: -6px 6px -6px -4px;
+}
+@media (max-width: 600px) {
+  /* Two cards per row on phones. */
+  .shop-camp .card-slot {
+    --u: 4px !important;
+  }
+  .card-row {
+    gap: 16px 10px;
+  }
+}
+.army-piece.on .army-abilities {
+  color: #3a2a1a;
 }

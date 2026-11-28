@@ -114,3 +114,19 @@ describe('act themes', () => {
     for (const row of rows) for (const i of row) expect(i >= 0 && i < ramp.length).toBe(true);
   });
 });
+
+describe('cards', () => {
+  it('draws a frame for every kind within the card bounds, with clipped corners', async () => {
+    const { cardPixels, CARD_WIDTH, CARD_HEIGHT } = await import('.');
+    for (const kind of ['common', 'uncommon', 'rare', 'epic', 'legendary', 'relic', 'recruit'] as const) {
+      const px = pixels(cardPixels(kind, 1));
+      for (const p of px) {
+        const [x, y] = p.split(',').map(Number) as [number, number];
+        expect(x >= 0 && x < CARD_WIDTH && y >= 0 && y < CARD_HEIGHT).toBe(true);
+      }
+      expect(px.has('0,0')).toBe(false);
+      expect(px.has(`${CARD_WIDTH - 1},${CARD_HEIGHT - 1}`)).toBe(false);
+      expect(px.has('18,20')).toBe(true); // art window is filled
+    }
+  });
+});

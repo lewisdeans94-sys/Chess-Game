@@ -43,21 +43,22 @@ export function placeItems(abilityIds: readonly AbilityId[]): Placement[] {
   return out;
 }
 
-/** Pixel grid of one layer, keyed by "x,y" in square-local coordinates. */
-type Grid = Map<string, string>;
+/** Pixel grid of one layer, keyed by "x,y". */
+export type Grid = Map<string, string>;
 
-function toPaths(grid: Grid): PixelPath[] {
+/** A pixel grid as one SVG path per colour, merging horizontal runs. */
+export function gridToPaths(grid: Grid, width: number, height: number): PixelPath[] {
   const byColor = new Map<string, string[]>();
-  for (let y = 0; y < SQUARE_PIXELS; y++) {
+  for (let y = 0; y < height; y++) {
     let x = 0;
-    while (x < SQUARE_PIXELS) {
+    while (x < width) {
       const color = grid.get(`${x},${y}`);
       if (!color) {
         x++;
         continue;
       }
       let len = 1;
-      while (x + len < SQUARE_PIXELS && grid.get(`${x + len},${y}`) === color) len++;
+      while (x + len < width && grid.get(`${x + len},${y}`) === color) len++;
       const list = byColor.get(color) ?? [];
       list.push(`M${x} ${y}h${len}v1h${-len}z`);
       byColor.set(color, list);
@@ -66,6 +67,8 @@ function toPaths(grid: Grid): PixelPath[] {
   }
   return [...byColor.entries()].map(([color, parts]) => ({ color, d: parts.join('') }));
 }
+
+const toPaths = (grid: Grid) => gridToPaths(grid, SQUARE_PIXELS, SQUARE_PIXELS);
 
 /** The sprite sits one pixel in from the square's left edge. */
 const ORIGIN_X = 1;

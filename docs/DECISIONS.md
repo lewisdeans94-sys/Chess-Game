@@ -301,3 +301,9 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   wall, Royal Step's red carpet…); the card and the info panel always name it.
 - **Two items on one piece:** hand and base items share the front sides (first left, second right), back items default
   to the right, two engravings sit side by side.
+- **Cards everywhere.** Abilities, relics, recruits and rewards are pixel cards: the frame material and bottom gem
+  carry the rarity (iron, bronze, steel, amethyst, gold; teal for relics, wood for recruits and gold). An ability card
+  shows its item on the piece you're buying for when it fits, otherwise on a pawn (or the first piece it fits).
+  Buying is a button under the card ("Buy · 5g"), never a tap on the card itself, because a mid-battle purchase ends
+  your turn. Cards in the battle panel are a size smaller; on phones the camp shop uses the small size too, two per row.
+- **Pixel font:** Pixelify Sans (OFL), bundled with the app through `@fontsource`, used on cards and pixel buttons.
