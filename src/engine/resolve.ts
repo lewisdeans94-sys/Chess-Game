@@ -200,7 +200,23 @@ class Draft implements Effects {
 
   destroy(id: PieceId, abilityId: AbilityId, by: PieceId | null): void {
     const p = this.detach(id);
-    this.emit({ type: 'pieceDestroyed', pieceId: p.id, pieceType: p.type, side: p.side, square: p.square, abilityId, by });
+    this.emit({ type: 'pieceDestroyed', pieceId: p.id, pieceType: p.type, side: p.side, square: p.square, abilityId, cause: 'ability', by });
+  }
+
+  /**
+   * Terrain: a pawn that moved onto a hazard square during this action is destroyed. Pieces that
+   * appeared this action (spawns) are spared: they didn't move there.
+   */
+  applyHazards(): void {
+    for (let sq = 0; sq < this.squares.length; sq++) {
+      if (this.before.terrain[sq] !== 'hazard') continue;
+      const id = this.squares[sq];
+      const p = id == null ? undefined : this.pieces[id];
+      const was = id == null ? undefined : this.before.pieces[id];
+      if (!p || !was || p.type !== 'pawn' || was.square === sq) continue;
+      this.detach(p.id);
+      this.emit({ type: 'pieceDestroyed', pieceId: p.id, pieceType: p.type, side: p.side, square: sq, abilityId: null, cause: 'hazard', by: null });
+    }
   }
 
   spawn(type: PieceType, side: Side, sq: Square, abilityId: AbilityId, opts: { hasMoved?: boolean } = {}): PieceId {
@@ -363,6 +379,7 @@ export function resolveMove(state: GameState, move: Move): { state: GameState; e
   if (def?.hooks.resolve) def.hooks.resolve(d, move);
   else resolveDefault(d, move);
   d.flushCaptured();
+  d.applyHazards();
 
   if (d.rewindBy !== null) return rewind(state, d);
 

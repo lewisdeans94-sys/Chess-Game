@@ -14,7 +14,8 @@ export type Square = number;
 /**
  * normal  – an ordinary square.
  * blocked – impassable: nothing may stand on it, sliders stop before it (leapers may jump over).
- * hazard  – reserved for Phase 5 battle generation; behaves as normal in the rules engine for now.
+ * hazard  – a pawn that ends its move here (or is moved here by a swap or push) is destroyed.
+ *           Other pieces may stand on it safely.
  */
 export type Terrain = 'normal' | 'blocked' | 'hazard';
 
@@ -158,7 +159,17 @@ export type GameEvent =
   | { type: 'abilityTriggered'; pieceId: PieceId; abilityId: AbilityId; square: Square }
   | { type: 'moved'; pieceId: PieceId; from: Square; to: Square; special?: 'doubleStep' | 'enPassant'; ability?: AbilityId }
   | { type: 'captured'; pieceId: PieceId; pieceType: PieceType; side: Side; square: Square; by: PieceId }
-  | { type: 'pieceDestroyed'; pieceId: PieceId; pieceType: PieceType; side: Side; square: Square; abilityId: AbilityId; by: PieceId | null }
+  | {
+      type: 'pieceDestroyed';
+      pieceId: PieceId;
+      pieceType: PieceType;
+      side: Side;
+      square: Square;
+      /** The ability responsible, or null for terrain. */
+      abilityId: AbilityId | null;
+      cause: 'ability' | 'hazard';
+      by: PieceId | null;
+    }
   | { type: 'pieceSpawned'; pieceId: PieceId; pieceType: PieceType; side: Side; square: Square; abilityId: AbilityId }
   | { type: 'swapped'; pieceId: PieceId; otherId: PieceId; from: Square; to: Square; abilityId: AbilityId }
   | { type: 'pushed'; pieceId: PieceId; by: PieceId; from: Square; to: Square; abilityId: AbilityId }

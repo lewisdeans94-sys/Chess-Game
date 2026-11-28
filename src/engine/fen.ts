@@ -10,7 +10,7 @@ import type { AbilityId, AbilityInstance, EnPassantTarget, GameState, Side, Terr
  * - Ranks run from the top (highest rank) down, separated by "/".
  * - Pieces use the standard letters (KQRBNP white, kqrbnp black).
  * - Empty runs are numbers and may be multi-digit ("12").
- * - "x" marks a blocked square.
+ * - "x" marks a blocked square, "h" a hazard square (both empty).
  * - The castling field is accepted for compatibility and ignored (no castling in this game).
  * - Only the ranks field is required; the rest default to "w - - 0 1".
  *
@@ -57,8 +57,8 @@ export function fromFen(fen: string, extra: FenExtras = {}): GameState {
     cells.forEach((ch, x) => {
       if (ch === null) return;
       const sq = toSquare(width, x, y);
-      if (ch === 'x') {
-        terrain[String(sq)] = 'blocked';
+      if (ch === 'x' || ch === 'h') {
+        terrain[String(sq)] = ch === 'x' ? 'blocked' : 'hazard';
         return;
       }
       const p = charToPiece(ch);
@@ -117,14 +117,15 @@ export function toFen(state: GameState): string {
     for (let x = 0; x < state.width; x++) {
       const sq = toSquare(state.width, x, y);
       const p = pieceAt(state, sq);
-      const blocked = terrainAt(state, sq) === 'blocked';
-      if (!p && !blocked) {
+      const t = terrainAt(state, sq);
+      if (!p && t === 'normal') {
         empty++;
         continue;
       }
       if (empty) row += String(empty);
       empty = 0;
-      row += p ? pieceChar(p.type, p.side) : 'x';
+      // A piece standing on a hazard is written as the piece (the hazard itself isn't recorded).
+      row += p ? pieceChar(p.type, p.side) : t === 'blocked' ? 'x' : 'h';
     }
     if (empty) row += String(empty);
     rows.push(row);

@@ -35,6 +35,7 @@ export function describeEvent(event: GameEvent, view: View, state: Pick<GameStat
     case 'captured':
       return `${owner(event.side)} ${PIECE_NAME[event.pieceType]} on ${sq(event.square)} captured`;
     case 'pieceDestroyed':
+      if (event.cause === 'hazard' || event.abilityId === null) return `${owner(event.side)} ${PIECE_NAME[event.pieceType]} fell into the hazard on ${sq(event.square)}`;
       return `${owner(event.side)} ${PIECE_NAME[event.pieceType]} destroyed by ${getAbility(event.abilityId).name}`;
     case 'pieceSpawned':
       return `${getAbility(event.abilityId).name}: a ${PIECE_NAME[event.pieceType]} appears on ${sq(event.square)}`;

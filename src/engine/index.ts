@@ -33,6 +33,7 @@ export {
   applyMoveRaw,
   computeStatus,
   createGame,
+  endTurn,
   legalChild,
   legalMoves,
   legalSuccessors,

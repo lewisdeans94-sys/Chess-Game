@@ -426,6 +426,29 @@ export function applyMove(state: GameState, request: MoveRequest): ActionResult 
   return { ok: true, ...makeMove(state, chosen) };
 }
 
+/**
+ * The side to move passes without moving (used when a mid-battle shop purchase costs the turn).
+ * Not allowed while in check (the king would be left en prise) or in the middle of a Royal Decree.
+ * Counts as a quiet half-move for the fifty-move rule.
+ */
+export function endTurn(state: GameState): ActionResult {
+  if (state.status.kind !== 'ongoing') return { ok: false, reason: 'The game is over' };
+  if (isInCheck(state, state.turn)) return { ok: false, reason: "You can't pass while in check" };
+  if (state.decree && state.decree.side === state.turn) return { ok: false, reason: 'Finish your Royal Decree moves first' };
+  const passed = passTurn(state);
+  const next: GameState = {
+    ...passed,
+    ply: state.ply + 1,
+    halfmoveClock: state.halfmoveClock + 1,
+    lastMover: { ...state.lastMover, [state.turn]: null },
+  };
+  next.status = computeStatus(next);
+  const events: GameEvent[] = [];
+  if (isInCheck(next, next.turn)) events.push({ type: 'check', side: next.turn, kingIds: kingsOf(next, next.turn).map((k) => k.id) });
+  if (next.status.kind !== 'ongoing') events.push({ type: 'gameOver', status: next.status });
+  return { ok: true, state: next, events };
+}
+
 /** Count leaf nodes of the legal move tree (move-generator correctness test and benchmark). */
 export function perft(state: GameState, depth: number): number {
   if (depth === 0) return 1;
