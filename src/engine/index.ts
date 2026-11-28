@@ -23,16 +23,19 @@ export {
   toSquare,
 } from './board';
 export { MOVEMENT, PIECE_VALUE } from './pieces';
-export { inPromotionZone, isCaptureVetoed, isInCheck, isSafeSquare, pseudoLegalMoves } from './movegen';
+export { generatePieceMoves, inPromotionZone, isCaptureVetoed, isInCheck, isSafeSquare, pseudoLegalMoves } from './movegen';
 export * from './abilities';
 export { applyEffects, resolveMove } from './resolve';
 export {
   DEFAULT_RULES,
+  advance,
   applyMove,
   applyMoveRaw,
   computeStatus,
   createGame,
+  legalChild,
   legalMoves,
+  legalSuccessors,
   makeMove,
   perft,
   type GameSetup,

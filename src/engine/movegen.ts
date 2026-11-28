@@ -1,5 +1,5 @@
 import { abilityIndex, getAbility, isReady } from './abilities';
-import { fileOf, forward, inBounds, kingsOf, otherSide, pieceAt, piecesInBoardOrder, promotionRank, rankOf, terrainAt, toSquare } from './board';
+import { copyPieces, fileOf, forward, inBounds, kingsOf, otherSide, pieceAt, piecesInBoardOrder, promotionRank, rankOf, terrainAt, toSquare } from './board';
 import { MOVEMENT } from './pieces';
 import type { GameState, Move, Piece, Side, Square } from './types';
 
@@ -225,11 +225,91 @@ export function anyAttacked(state: GameState, targets: ReadonlySet<Square>, bySi
   return false;
 }
 
-/** True if `side` has a king that the opponent could capture right now. */
+const KNIGHT_OFFSETS = MOVEMENT.knight.leaps;
+const KING_OFFSETS = MOVEMENT.king.leaps;
+const ORTHO_DIRS = MOVEMENT.rook.slides;
+const DIAG_DIRS = MOVEMENT.bishop.slides;
+
+/**
+ * Could `attacker` capture the piece on `target` by its *base* movement? Found by looking
+ * outward from the target (fast). Ability-granted attacks are handled separately.
+ */
+function baseAttackers(state: GameState, target: Piece, bySide: Side, out: Piece[]): void {
+  const x = fileOf(state, target.square);
+  const y = rankOf(state, target.square);
+  const at = (tx: number, ty: number): Piece | null => {
+    if (!inBounds(state, tx, ty)) return null;
+    const sq = toSquare(state.width, tx, ty);
+    if (!isPassable(state, sq)) return null;
+    const p = pieceAt(state, sq);
+    return p && p.side === bySide ? p : null;
+  };
+  for (const [dx, dy] of KNIGHT_OFFSETS) {
+    const p = at(x + dx, y + dy);
+    if (p && p.type === 'knight') out.push(p);
+  }
+  for (const [dx, dy] of KING_OFFSETS) {
+    const p = at(x + dx, y + dy);
+    if (p && p.type === 'king') out.push(p);
+  }
+  // A pawn attacks diagonally forward, so it stands diagonally *behind* the target from its own view.
+  const pawnDy = -forward(bySide);
+  for (const dx of [-1, 1]) {
+    const p = at(x + dx, y + pawnDy);
+    if (p && p.type === 'pawn') out.push(p);
+  }
+  const ray = (dirs: typeof ORTHO_DIRS, kinds: readonly string[]) => {
+    for (const [dx, dy] of dirs) {
+      let tx = x + dx;
+      let ty = y + dy;
+      while (inBounds(state, tx, ty)) {
+        const sq = toSquare(state.width, tx, ty);
+        if (!isPassable(state, sq)) break;
+        const p = pieceAt(state, sq);
+        if (p) {
+          if (p.side === bySide && kinds.includes(p.type)) out.push(p);
+          break;
+        }
+        tx += dx;
+        ty += dy;
+      }
+    }
+  };
+  ray(ORTHO_DIRS, ['rook', 'queen']);
+  ray(DIAG_DIRS, ['bishop', 'queen']);
+}
+
+/**
+ * True if `side` has a king that the opponent could capture right now.
+ *
+ * Equivalent to "some enemy pseudo-legal move captures a king", computed fast: base attacks are
+ * found by looking outward from each king (then checked against capture vetoes), and only enemy
+ * pieces that hold abilities have their full move lists generated.
+ */
 export function isInCheck(state: GameState, side: Side): boolean {
   const kings = kingsOf(state, side);
   if (kings.length === 0) return false;
-  return anyAttacked(state, new Set(kings.map((k) => k.square)), otherSide(side));
+  const enemy = otherSide(side);
+  const hasVetoes = abilityIndex(state).vetoes.length > 0;
+  const found: Piece[] = [];
+  for (const king of kings) {
+    found.length = 0;
+    baseAttackers(state, king, enemy, found);
+    for (const attacker of found) {
+      if (!hasVetoes) return true;
+      const move: Move = { pieceId: attacker.id, from: attacker.square, to: king.square, capture: king.square };
+      if (!isCaptureVetoed(state, attacker, king, move)) return true;
+    }
+  }
+  const targets = new Set(kings.map((k) => k.square));
+  const scratch: Move[] = [];
+  for (const piece of piecesInBoardOrder(state, enemy)) {
+    if (piece.abilities.length === 0) continue;
+    scratch.length = 0;
+    generatePieceMoves(state, piece, scratch, true);
+    for (const m of scratch) if (m.capture !== null && targets.has(m.capture)) return true;
+  }
+  return false;
 }
 
 /**
@@ -244,6 +324,8 @@ export function isSafeSquare(state: GameState, pieceId: string, sq: Square): boo
   const squares = state.squares.slice();
   squares[piece.square] = null;
   squares[sq] = piece.id;
-  const moved: GameState = { ...state, squares, pieces: { ...state.pieces, [piece.id]: { ...piece, square: sq } } };
+  const pieces = copyPieces(state.pieces);
+  pieces[piece.id] = { ...piece, square: sq };
+  const moved: GameState = { ...state, squares, pieces };
   return !isInCheck(moved, piece.side);
 }

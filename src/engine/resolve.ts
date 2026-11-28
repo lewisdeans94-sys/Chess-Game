@@ -1,5 +1,5 @@
-import { afterUse, getAbility, isPassable, type Effects, type GoldModifier, type HeldAbility } from './abilities';
-import { forward, otherSide, positionKey } from './board';
+import { abilityIndex, afterUse, getAbility, isPassable, type Effects, type GoldModifier, type HeldAbility } from './abilities';
+import { copyPieces, forward, otherSide, positionKey } from './board';
 import { Rng } from './rng';
 import type {
   AbilityId,
@@ -50,7 +50,7 @@ class Draft implements Effects {
     this.width = state.width;
     this.height = state.height;
     this.squares = state.squares.slice();
-    this.pieces = { ...state.pieces };
+    this.pieces = copyPieces(state.pieces);
     this.gold = { ...state.gold };
     this.graveyard = { white: state.graveyard.white, black: state.graveyard.black };
     this.nextPieceId = state.nextPieceId;
@@ -300,11 +300,14 @@ function stripSnapshots(state: GameState): GameState {
 }
 
 /** Cooldowns tick down when a side's turn begins. */
-function tickCooldowns(pieces: Record<PieceId, Piece>, side: Side): Record<PieceId, Piece> {
+function tickCooldowns(pieces: Record<PieceId, Piece>, side: Side, before?: GameState): Record<PieceId, Piece> {
+  // Fast exit: cooldowns only change through the moving side's own actions, so if the side about
+  // to move had none running before this move, there is nothing to tick.
+  if (before && !abilityIndex(before).all.some((h) => h.holder.side === side && h.instance.cooldown > 0)) return pieces;
   let out = pieces;
   for (const p of Object.values(pieces)) {
     if (p.side !== side || !p.abilities.some((a) => a.cooldown > 0)) continue;
-    if (out === pieces) out = { ...pieces };
+    if (out === pieces) out = copyPieces(pieces);
     out[p.id] = { ...p, abilities: p.abilities.map((a) => (a.cooldown > 0 ? { ...a, cooldown: a.cooldown - 1 } : a)) };
   }
   return out;
@@ -388,7 +391,7 @@ export function resolveMove(state: GameState, move: Move): { state: GameState; e
   const next: GameState = {
     ...state,
     squares: d.squares,
-    pieces: keepTurn ? d.pieces : tickCooldowns(d.pieces, turn),
+    pieces: keepTurn ? d.pieces : tickCooldowns(d.pieces, turn, state),
     gold: d.gold,
     graveyard: d.graveyard,
     nextPieceId: d.nextPieceId,

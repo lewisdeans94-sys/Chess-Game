@@ -9,6 +9,7 @@
     "preview": "vite preview --host",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bench": "BENCH=1 vitest run src/ai/search.perf.test.ts --silent=false",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.engine.json --noEmit"
   },
   "devDependencies": {

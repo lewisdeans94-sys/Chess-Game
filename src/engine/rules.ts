@@ -165,7 +165,10 @@ function opponentIsMated(after: GameState): boolean {
 }
 
 function isLegalFor(state: GameState, move: Move, side: Side): boolean {
-  const after = applyMoveRaw(state, move);
+  return isLegalResult(state, move, side, applyMoveRaw(state, move));
+}
+
+function isLegalResult(state: GameState, move: Move, side: Side, after: GameState): boolean {
   if (kingsOf(state, side).length > 0 && kingsOf(after, side).length === 0) return false;
   if (isInCheck(after, side)) return false;
   if (move.ability) {
@@ -260,31 +263,38 @@ export function computeStatus(state: GameState): GameStatus {
 /** If the side to move is checkmated, let a ready onCheckmated ability (Second Wind) intervene. */
 function interceptCheckmate(state: GameState): { state: GameState; events: GameEvent[] } | null {
   const side = state.turn;
+  // Cheap test first: only kings holding a ready onCheckmated ability can intervene.
+  const savers = kingsOf(state, side).flatMap((king) =>
+    king.abilities
+      .map((instance) => ({ king, instance, def: getAbility(instance.id) }))
+      .filter(({ instance, def }) => def.hooks.onCheckmated && isReady(instance, def)),
+  );
+  if (savers.length === 0) return null;
   if (hasAnyLegalMove(state) || !isInCheck(state, side)) return null;
-  for (const king of kingsOf(state, side)) {
-    for (const instance of king.abilities) {
-      const def = getAbility(instance.id);
-      const hook = def.hooks.onCheckmated;
-      if (!hook || !isReady(instance, def)) continue;
-      let saved = false;
-      const res = applyEffects(state, side, (fx) => {
-        saved = hook(fx, king, instance);
-        if (saved) fx.markUsed(king.id, def.id);
-      });
-      if (saved) return res;
-    }
+  for (const { king, instance, def } of savers) {
+    let saved = false;
+    const res = applyEffects(state, side, (fx) => {
+      saved = def.hooks.onCheckmated!(fx, king, instance);
+      if (saved) fx.markUsed(king.id, def.id);
+    });
+    if (saved) return res;
   }
   return null;
 }
 
 /**
- * Apply a move already known to be legal: returns the new state (with status)
- * and the ordered event list for the UI to animate.
+ * Apply a legal move and the turn-flow rules that follow it (Royal Decree passing the turn,
+ * Second Wind saving a mated king), without computing game status. This is what play does
+ * minus the bookkeeping, so search uses it to stay faithful to the rules.
  */
-export function makeMove(state: GameState, move: Move): { state: GameState; events: GameEvent[] } {
+export function advance(state: GameState, move: Move): { state: GameState; events: GameEvent[] } {
   const resolved = resolveMove(state, move);
-  let next = resolved.state;
-  const events = resolved.events;
+  return { state: afterTurnFlow(resolved.state, resolved.events), events: resolved.events };
+}
+
+/** Royal Decree turn passing and Second Wind, applied to a freshly resolved state. Appends events. */
+function afterTurnFlow(resolved: GameState, events: GameEvent[]): GameState {
+  let next = resolved;
 
   // Royal Decree, after the first of the two moves: if it already mated, the game ends there;
   // if there is no legal bonus move, the turn simply passes.
@@ -298,6 +308,47 @@ export function makeMove(state: GameState, move: Move): { state: GameState; even
     next = intercepted.state;
     events.push(...intercepted.events);
   }
+  return next;
+}
+
+/**
+ * The position a pseudo-legal move leads to (after turn-flow rules), or null if the move is
+ * illegal. Lets a search test legality lazily, only for the moves it actually explores.
+ */
+export function legalChild(state: GameState, move: Move): GameState | null {
+  const side = state.turn;
+  const after = applyMoveRaw(state, move);
+  if (!isLegalResult(state, move, side, after)) return null;
+  const needsFlow = (after.decree !== null && after.decree.stage === 'second') || kingsOf(after, after.turn).some((k) => k.abilities.length > 0);
+  return needsFlow ? afterTurnFlow(after, []) : after;
+}
+
+/**
+ * Every legal move of the side to move paired with the position it leads to (after turn-flow
+ * rules, as `advance` would give). The legality test already resolves each move, so search gets
+ * the children for free instead of resolving every move twice. Empty once the game is over.
+ * An optional filter skips moves before the (expensive) legality test.
+ */
+export function legalSuccessors(state: GameState, filter?: (move: Move) => boolean): { move: Move; state: GameState }[] {
+  if (state.status.kind !== 'ongoing') return [];
+  const side = state.turn;
+  const out: { move: Move; state: GameState }[] = [];
+  for (const move of pseudoLegalMoves(state, side)) {
+    if (filter && !filter(move)) continue;
+    const after = applyMoveRaw(state, move);
+    if (!isLegalResult(state, move, side, after)) continue;
+    const needsFlow = (after.decree !== null && after.decree.stage === 'second') || kingsOf(after, after.turn).some((k) => k.abilities.length > 0);
+    out.push({ move, state: needsFlow ? afterTurnFlow(after, []) : after });
+  }
+  return out;
+}
+
+/**
+ * Apply a move already known to be legal: returns the new state (with status)
+ * and the ordered event list for the UI to animate.
+ */
+export function makeMove(state: GameState, move: Move): { state: GameState; events: GameEvent[] } {
+  const { state: next, events } = advance(state, move);
 
   next.status = computeStatus(next);
   if (isInCheck(next, next.turn)) {
