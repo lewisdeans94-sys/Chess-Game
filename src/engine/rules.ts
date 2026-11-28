@@ -286,9 +286,11 @@ export function makeMove(state: GameState, move: Move): { state: GameState; even
   let next = resolved.state;
   const events = resolved.events;
 
-  // Royal Decree with no legal bonus move: the turn simply passes.
-  if (next.decree && next.decree.side === next.turn && next.decree.stage === 'second' && !hasAnyLegalMove(next)) {
-    next = passTurn(next);
+  // Royal Decree, after the first of the two moves: if it already mated, the game ends there;
+  // if there is no legal bonus move, the turn simply passes.
+  if (next.decree && next.decree.side === next.turn && next.decree.stage === 'second') {
+    const passed = passTurn(next);
+    if (opponentIsMated(passed) || !hasAnyLegalMove(next)) next = passed;
   }
 
   const intercepted = interceptCheckmate(next);

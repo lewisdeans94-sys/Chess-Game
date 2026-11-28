@@ -39,4 +39,5 @@ export {
   type MoveRequest,
   type PieceSetup,
 } from './rules';
-export { fromFen, toFen } from './fen';
+export { fromFen, toFen, type FenExtras } from './fen';
+export { abilityPrice, attachProblem, grantAbility, removeAbility } from './loadout';

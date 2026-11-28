@@ -1,6 +1,6 @@
 import { charToPiece, forward, parseSquare, pieceAt, pieceChar, squareName, terrainAt, toSquare } from './board';
 import { createGame, type GameSetup, type PieceSetup } from './rules';
-import type { EnPassantTarget, GameState, Side, Terrain } from './types';
+import type { AbilityId, AbilityInstance, EnPassantTarget, GameState, Side, Terrain } from './types';
 
 /**
  * FEN-like notation generalised to any board size:
@@ -17,7 +17,12 @@ import type { EnPassantTarget, GameState, Side, Terrain } from './types';
  * Pawn `hasMoved` is inferred: a pawn counts as unmoved (may double-step) only
  * if it stands on its side's first or second rank.
  */
-export function fromFen(fen: string, extra: Partial<Omit<GameSetup, 'width' | 'height' | 'pieces'>> = {}): GameState {
+export interface FenExtras extends Partial<Omit<GameSetup, 'width' | 'height' | 'pieces'>> {
+  /** Abilities to attach, keyed by the algebraic square of the piece ("c2": ["sprinter"]). */
+  abilities?: Record<string, (AbilityId | AbilityInstance)[]>;
+}
+
+export function fromFen(fen: string, extra: FenExtras = {}): GameState {
   const fields = fen.trim().split(/\s+/);
   const [placement, turnField = 'w', , epField = '-', halfField = '0', fullField = '1'] = fields;
   if (!placement) throw new Error('Empty FEN');
@@ -63,7 +68,10 @@ export function fromFen(fen: string, extra: Partial<Omit<GameSetup, 'width' | 'h
         const homeRanks = p.side === 'white' ? [0, 1] : [height - 1, height - 2];
         hasMoved = !homeRanks.includes(y);
       }
-      pieces.push({ type: p.type, side: p.side, square: sq, hasMoved });
+      const setup: PieceSetup = { type: p.type, side: p.side, square: sq, hasMoved };
+      const abilities = extra.abilities?.[squareName({ width }, sq)];
+      if (abilities) setup.abilities = abilities;
+      pieces.push(setup);
     });
   });
 
@@ -96,6 +104,7 @@ export function fromFen(fen: string, extra: Partial<Omit<GameSetup, 'width' | 'h
     ...(extra.seed !== undefined ? { seed: extra.seed } : {}),
     ...(extra.rng ? { rng: extra.rng } : {}),
     ...(extra.rules ? { rules: extra.rules } : {}),
+    ...(extra.gold ? { gold: extra.gold } : {}),
   });
 }
 

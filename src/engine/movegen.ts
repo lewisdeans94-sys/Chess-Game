@@ -113,8 +113,13 @@ function generatePatternMoves(state: GameState, piece: Piece, out: Move[]): void
   }
 }
 
+/**
+ * Identity used to drop duplicate moves (an ability move that a base move already covers).
+ * Actions where the piece stays put are told apart by their ability.
+ */
 function moveKey(m: Move): string {
-  return `${m.to}|${m.capture}|${m.target ?? ''}|${m.promotion ?? ''}`;
+  const stay = m.to === m.from ? `|${m.ability ?? ''}` : '';
+  return `${m.to}|${m.capture}|${m.target ?? ''}|${m.promotion ?? ''}${stay}`;
 }
 
 /** True if some ability on the board forbids this capture. */

@@ -118,8 +118,8 @@ export interface Effects {
   spawn(type: PieceType, side: Side, sq: Square, abilityId: AbilityId, opts?: { hasMoved?: boolean }): PieceId;
   gainGold(side: Side, amount: number, square: Square | null, sources: AbilityId[]): void;
   loseGold(side: Side, amount: number, square: Square | null, sources: AbilityId[]): void;
-  /** Emit an `abilityTriggered` event for animation. */
-  trigger(pieceId: PieceId, abilityId: AbilityId): void;
+  /** Emit an `abilityTriggered` event for animation. Pass `square` for a piece no longer on the board. */
+  trigger(pieceId: PieceId, abilityId: AbilityId, square?: Square): void;
   markUsed(pieceId: PieceId, abilityId: AbilityId): void;
   /** Remove and return the most recent graveyard entry matching the predicate. */
   takeFromGraveyard(side: Side, match: (e: GraveyardEntry) => boolean): GraveyardEntry | null;

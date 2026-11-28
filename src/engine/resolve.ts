@@ -227,9 +227,9 @@ class Draft implements Effects {
     this.emit({ type: 'goldLost', side, amount: lost, reason: 'ability', square, sources });
   }
 
-  trigger(pieceId: PieceId, abilityId: AbilityId): void {
+  trigger(pieceId: PieceId, abilityId: AbilityId, square?: Square): void {
     const p = this.pieces[pieceId];
-    this.emit({ type: 'abilityTriggered', pieceId, abilityId, square: p ? p.square : -1 });
+    this.emit({ type: 'abilityTriggered', pieceId, abilityId, square: square ?? (p ? p.square : -1) });
   }
 
   markUsed(pieceId: PieceId, abilityId: AbilityId): void {
