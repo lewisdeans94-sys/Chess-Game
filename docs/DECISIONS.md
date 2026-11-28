@@ -117,3 +117,22 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
 - **Hydra:** pawns spawn on the first two free neighbouring squares in board order (a1 first), so it's deterministic.
 - **Royal Decree:** activating it is a free action. The side then makes two moves. If the first move mates, the game
   ends. The second move may not capture a king or deliver checkmate. If no legal second move exists, the turn passes.
+
+## Phase 3: AI
+
+- **Search** is negamax with alpha-beta, iterative deepening and a transposition table. Children come from the real
+  rules (`legalChild`/`advance`), so Royal Decree, Time Warp and Second Wind behave exactly as in play. Sides aren't
+  assumed to alternate: a child with the same side to move keeps the score's sign.
+- **Depth per move** is drawn from the act's range ("1–2 ply" etc.) with a deterministic RNG seeded from the position,
+  so replays from a seed are identical. The game's own RNG is never advanced by the AI.
+- **Time limit:** depth 1 always completes; deeper iterations stop when the budget runs out and the last completed
+  iteration's move is played. The budget is 1 s for every tier.
+- **Blunders:** with the tier's chance, the AI ranks all moves honestly at depth ≤ 2 and picks uniformly among the top
+  3–5. That pick can still be the best move. A blunder can miss a mate; that is intended at low tiers.
+- **Draws in search:** any repetition inside the search tree, or reaching the fifty-move limit, scores 0.
+- **Quiescence** searches captures and queen promotions up to 3 plies past the horizon (all evasions when in check),
+  with delta pruning. Below the first capture ply it skips trades where a bigger piece takes a smaller one.
+- **Evaluation weights** live in `src/ai/evaluate.ts` (`WEIGHTS`). An ability is valued at its price × 12 when ready
+  and × 4 when spent. Threats are weighted by the victim's capture gold, matching the design's "gold-weighted threats".
+- **Enemy ability rarity caps** per tier are recorded in `src/content/difficulty.ts` for battle generation (Phase 5)
+  to use; the AI itself plays whatever abilities its pieces have.

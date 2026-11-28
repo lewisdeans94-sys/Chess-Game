@@ -14,3 +14,4 @@ registerAbilities(ABILITIES);
 export function withContentRules(setup: GameSetup): GameSetup {
   return { ...setup, rules: { captureGold: { ...CAPTURE_GOLD }, ...setup.rules } };
 }
+export * from './difficulty';

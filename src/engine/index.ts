@@ -23,7 +23,7 @@ export {
   toSquare,
 } from './board';
 export { MOVEMENT, PIECE_VALUE } from './pieces';
-export { generatePieceMoves, inPromotionZone, isCaptureVetoed, isInCheck, isSafeSquare, pseudoLegalMoves } from './movegen';
+export { anyAttacked, generatePieceMoves, inPromotionZone, isCaptureVetoed, isInCheck, isSafeSquare, pseudoLegalMoves } from './movegen';
 export * from './abilities';
 export { applyEffects, resolveMove } from './resolve';
 export {
