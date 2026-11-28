@@ -81,6 +81,7 @@ docs/
 | `palettes.ts` | Piece palettes (cream/slate), item materials, the three act themes (sky, squares, rim light, accent), dithering helpers. |
 | `items.ts` | `ITEM_ART`: every ability's item (hand, back, base) or engraving, with slot limits. A test checks all 36 have art. |
 | `compose.ts` | `composePiece` / `composeItem`: sprite + items → layers of SVG path data in 18×18 square pixels; `placeItems`. |
+| `sounds.ts` | Chiptune sound recipes (tones as data) and `soundForEvent` (engine event → sound). |
 | `cards.ts` | Card frames (36×56 card pixels) per rarity, relic and recruit; art-window backdrop; relic/gold icons. |
 
 ### AI modules (`src/ai`)
@@ -110,6 +111,7 @@ docs/
 | `ui/PixelArt.tsx` | Memoised pixel pieces and items as SVG (`PixelPiece`, `PixelItem`, `PieceLayers`). |
 | `ui/cards/Card.tsx` | `Card` and `AbilityCard`: pixel cards used by the shop, rewards and unlocks (sizes `sm`/`md`). |
 | `ui/Backdrop.tsx` | Act scene behind battle, camp, reward and menu screens: dithered sky, sun/moon, hills, ambient particles, boss tint. |
+| `ui/sound.ts` | WebAudio player for the recipes: unlocked on the first tap, muted by the Sound setting, never throws. |
 | `ui/Modal.tsx` | Centred pop-up for decisions you must make before carrying on (promotion, rewards); no backdrop dismiss. |
 | `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker. |
 | `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |
@@ -159,11 +161,11 @@ Each phase ends with something playable and tested before the next begins.
 5. **Run loop** (done): acts, battle generation (layouts, blocked/hazard squares), gold, interest, shop, recruitment, rewards, auto-save.
 6. **Content** (done): relics, enemy modifiers, the three bosses.
 7. **Meta-progression** (done): Embers, unlocks, starting armies, difficulty tiers.
-8. **Art and feel:** themes per act, lighting, glow badges, ambient motion, full animation set, sound.
+8. **Art and feel** (done): pixel pieces with ability items, act scenes and boss tints, pixel cards, effects, sound.
 9. **Packaging:** PWA polish, then Tauri and Capacitor builds.
 10. **Later:** online multiplayer using the engine as server authority.
 
-## Notes for Phase 8 (art and feel)
+## Art and feel (Phase 8, done)
 
 - Pieces are pixel art (`src/theme`): 16 px sprites, each ability shown as an item or engraving on its piece. The board
   snaps its size so one sprite pixel is a whole number of device pixels; keep any new pixel art on the same grid.
@@ -174,5 +176,6 @@ Each phase ends with something playable and tested before the next begins.
   look can change without touching game logic.
 - The animation queue (`ui/battle/useBattle.ts` + `view.ts`) already plays one engine event at a time with durations
   per event type. Per-ability animations can key off `abilityTriggered.abilityId` and the `ability` field on `moved`.
-- Respect the existing settings: speed (1×/2×/Instant), reduced motion (fades only), tap to skip.
-- Sound: none yet. Add it with a mute setting saved like the others.
+- Respect the settings: speed (1×/2×/Instant), reduced motion (fades only, no ambient particles), tap to skip, Sound.
+- Sound: synthesised chiptune effects per engine event (`theme/sounds.ts` + `ui/sound.ts`), plus a tick on selecting a
+  piece and a coin on purchases and rewards. New sounds are added as recipes, not audio files.

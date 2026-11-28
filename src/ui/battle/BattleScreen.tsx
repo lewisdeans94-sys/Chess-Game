@@ -13,6 +13,8 @@ import type { AnimationSpeed } from './view';
 export interface Settings {
   speed: AnimationSpeed;
   reducedMotion: boolean;
+  /** Sound effects on (true) or muted. */
+  sound: boolean;
 }
 
 const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
@@ -286,6 +288,10 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
             <label className="toggle">
               <input type="checkbox" checked={settings.reducedMotion} onChange={(e) => onSettings({ ...settings, reducedMotion: e.target.checked })} />
               Reduced motion
+            </label>
+            <label className="toggle">
+              <input type="checkbox" checked={settings.sound} onChange={(e) => onSettings({ ...settings, sound: e.target.checked })} />
+              Sound
             </label>
           </div>
           <div className="row wrap">

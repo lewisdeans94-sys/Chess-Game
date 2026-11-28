@@ -3,6 +3,8 @@ import { createAiClient, searchOptionsFor, type AiClient } from '../../ai';
 import { difficultyFor, RARITIES, type Act, type AiDifficulty } from '../../content';
 import { getAbility, isInCheck, kingsOf, legalMoves, makeMove, type GameEvent, type GameState, type Move, type PieceId, type Square } from '../../engine';
 import { answer, groupMoves, nextQuestion, type Answer, type Question } from './choices';
+import { soundForEvent } from '../../theme';
+import { playSound } from '../sound';
 import { describeEvent } from './describe';
 import { visibleSquares } from './fog';
 import { applyEventToView, scaledDuration, viewFromState, type AnimationSpeed, type View } from './view';
@@ -213,6 +215,7 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
         if (e.type === 'goldEarned' && e.side === 'white') setShownGold((g) => g + e.amount);
         if (e.type === 'goldLost' && e.side === 'white') setShownGold((g) => g - e.amount);
         if (!skipRef.current.skipping && speedRef.current !== 'instant') effectsFor(e, v);
+        if (!skipRef.current.skipping) playSound(soundForEvent(e));
         v = applyEventToView(v, e);
         viewRef.current = v;
         setView(v);
@@ -375,6 +378,7 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
         return;
       }
       if (piece && piece.side === 'white' && game.turn === 'white') {
+        if (piece.id !== selected) playSound('select');
         setSelected(piece.id === selected ? null : piece.id);
         return;
       }

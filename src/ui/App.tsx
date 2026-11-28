@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Backdrop } from './Backdrop';
+import { setSoundEnabled, unlockAudio } from './sound';
 import '../content';
 import type { Act } from '../content';
 import { awardRun, newProfile, rememberSetup, runOptions, type AwardResult, type ProfileState, type RunSetup as RunSetupChoice } from '../meta/profile';
@@ -24,7 +25,7 @@ function prefersReducedMotion(): boolean {
 }
 
 function loadSettings(): Settings {
-  const fallback: Settings = { speed: 1, reducedMotion: prefersReducedMotion() };
+  const fallback: Settings = { speed: 1, reducedMotion: prefersReducedMotion(), sound: true };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return fallback;
@@ -32,6 +33,7 @@ function loadSettings(): Settings {
     return {
       speed: s.speed === 1 || s.speed === 2 || s.speed === 'instant' ? s.speed : fallback.speed,
       reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : fallback.reducedMotion,
+      sound: typeof s.sound === 'boolean' ? s.sound : fallback.sound,
     };
   } catch {
     return fallback;
@@ -80,6 +82,18 @@ export function App() {
     setSettings(s);
     saveSettings(s);
   };
+
+  // Sound follows the setting; audio can only start after a user gesture, so unlock it on the first tap.
+  useEffect(() => setSoundEnabled(settings.sound), [settings.sound]);
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   // Look for a saved run whenever the menu is shown.
   useEffect(() => {

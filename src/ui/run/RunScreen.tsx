@@ -27,6 +27,7 @@ import {
 import { BattleScreen, type BattleController, type Settings } from '../battle/BattleScreen';
 import { Card } from '../cards/Card';
 import { Backdrop } from '../Backdrop';
+import { playSound } from '../sound';
 import { Modal } from '../Modal';
 import { Paths, PieceLayers, pieceLayers, PixelPiece } from '../PixelArt';
 import { iconPixels } from '../../theme';
@@ -119,7 +120,16 @@ export function RunScreen({ initial, settings, onSettings, onExit, onNewRun, onR
         />
       );
     case 'reward':
-      return <RewardScreen run={run} onChoose={(i) => act(chooseReward(run, i))} onSkip={() => act(skipReward(run))} message={message} />;
+      return (
+        <RewardScreen
+          run={run}
+          onChoose={(i) => {
+            if (act(chooseReward(run, i)).ok) playSound('coin');
+          }}
+          onSkip={() => act(skipReward(run))}
+          message={message}
+        />
+      );
     case 'camp':
       return <CampScreen run={run} act={act} message={message} onExit={onExit} />;
     case 'won':
@@ -169,6 +179,7 @@ function RunBattle({
     }
     setMessage('');
     setRun(res.run);
+    playSound('coin');
     if (toast) b.addToast(toast, 'var(--gold)');
     b.applyExternal(res.run.battle!.state, res.events as GameEvent[]);
   };
@@ -439,11 +450,11 @@ function CampScreen({ run, act, message, onExit }: { run: RunState; act(res: Run
         armyCount={run.army.length}
         armyCap={armyCap(run)}
         message={message}
-        onBuy={(slot) => target && act(buyAbility(run, slot, target.uid))}
-        onRecruit={() => act(buyRecruit(run))}
+        onBuy={(slot) => target && act(buyAbility(run, slot, target.uid)).ok && playSound('coin')}
+        onRecruit={() => act(buyRecruit(run)).ok && playSound('coin')}
         onReroll={() => act(rerollShop(run))}
-        onSell={(abilityId) => target && act(sellAbility(run, target.uid, abilityId))}
-        onBuyRelic={() => act(buyRelic(run))}
+        onSell={(abilityId) => target && act(sellAbility(run, target.uid, abilityId)).ok && playSound('coin')}
+        onBuyRelic={() => act(buyRelic(run)).ok && playSound('coin')}
         rerollCost={rerollCost(run)}
         priceFor={(abilities, id) => abilityCost(run, abilities, id)}
       />

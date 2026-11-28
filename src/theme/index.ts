@@ -4,3 +4,4 @@ export * from './palettes';
 export * from './items';
 export * from './compose';
 export * from './cards';
+export * from './sounds';

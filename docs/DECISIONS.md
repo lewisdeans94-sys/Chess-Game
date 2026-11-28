@@ -313,3 +313,8 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   hides the leaves and fireflies and stops the stars twinkling.
 - **Ability feedback:** whenever an ability fires or grants the move just made, its item pops up over the piece,
   so you can see which ability did what without reading the log.
+- **Sound** is synthesised (WebAudio square, triangle, sawtooth and noise tones), not recorded, to match the pixel style
+  and keep the app small. Every engine event has a short sound; gold sounds play only for the player's own gold;
+  rarer abilities get a brighter jingle. A repeat of the same sound within 40 ms is skipped so Instant speed doesn't
+  turn into noise. The Sound setting (on by default) is saved with the other settings; audio starts on the first tap,
+  as browsers require.
