@@ -13,6 +13,7 @@ import {
   rerollShop,
   runGold,
   sellAbility,
+  skipReward,
   stageLabel,
   type RunResult,
   type RunState,
@@ -193,6 +194,16 @@ describe('rewards', () => {
     expect(recruit.army).toHaveLength(run.army.length + 1);
     expect(recruit.phase).toBe('camp');
     expect(chooseReward(recruit, 0).ok).toBe(false);
+  });
+
+  it('can be skipped, going to camp with nothing gained', () => {
+    const run = end(newRun({ seed: 'rewards' }), WIN, 0);
+    const skipped = ok(skipReward(run));
+    expect(skipped.phase).toBe('camp');
+    expect(skipped.reward).toBeNull();
+    expect(skipped.gold).toBe(run.gold);
+    expect(skipped.army).toEqual(run.army);
+    expect(skipReward(skipped).ok).toBe(false);
   });
 });
 

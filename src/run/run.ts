@@ -490,6 +490,12 @@ export function chooseReward(run: RunState, index: number): RunResult {
   return { ok: true, run: next, events: [] };
 }
 
+/** Pass on the reward and go to camp. */
+export function skipReward(run: RunState): RunResult {
+  if (run.phase !== 'reward' || !run.reward) return fail('No reward to choose');
+  return { ok: true, run: { ...run, phase: 'camp', reward: null }, events: [] };
+}
+
 /** Embers a finished run earns: battles, bosses, captures and victory, scaled by the tier. */
 export function embersFor(run: Pick<RunState, 'stats' | 'tier'>, won: boolean): EmberBreakdown {
   const battles = run.stats.battlesWon * EMBERS.perBattleWon;

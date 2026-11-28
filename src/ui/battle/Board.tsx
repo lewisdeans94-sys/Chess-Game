@@ -16,6 +16,17 @@ const GLYPH: Record<PieceType, string> = {
 
 const LONG_PRESS_MS = 450;
 
+/** A single piece picture outside the board (promotion choices, rewards). */
+export function PieceIcon({ type, side = 'white', className }: { type: PieceType; side?: 'white' | 'black'; className?: string }) {
+  return (
+    <svg viewBox="0 0 1 1" className={`piece-icon piece-${side}${className ? ` ${className}` : ''}`} aria-hidden="true">
+      <text x={0.5} y={0.56} textAnchor="middle" dominantBaseline="central" className="glyph">
+        {GLYPH[type]}
+      </text>
+    </svg>
+  );
+}
+
 export interface BoardProps {
   game: GameState;
   view: View;

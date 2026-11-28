@@ -89,7 +89,7 @@ docs/
 | File | Role |
 | --- | --- |
 | `run/battle.ts` | `generateBattle(spec)`: act-sized board, player army (ids `p<uid>`), enemy army, mirrored blocked/hazard squares, tiered fairness incl. no mate in one. |
-| `run/run.ts` | The run as pure functions on plain-JSON `RunState`: `newRun`, `finishBattle`, `chooseReward`, `continueRun`, shop (`buyAbility`, `buyRecruit`, `rerollShop`, `sellAbility`, `buyBlocker`), `updateBattle`. |
+| `run/run.ts` | The run as pure functions on plain-JSON `RunState`: `newRun`, `finishBattle`, `chooseReward`, `continueRun`, shop (`buyAbility`, `buyRecruit`, `rerollShop`, `sellAbility`, `buyBlocker`), `skipReward`, `updateBattle`. |
 | `run/skirmish.ts` | Quick-play battle (`createSkirmish`) built on `generateBattle`. |
 | `meta/profile.ts` | Profile as pure functions: `awardRun` (once per run id), unlocks, `setupProblem`, `runOptions` for `newRun`. |
 | `ui/save.ts` | Auto-save of the run and the profile: IndexedDB, localStorage fallback, silent if storage is unavailable. |
@@ -97,6 +97,7 @@ docs/
 | `ui/run/RunScreen.tsx`, `ShopPanel.tsx` | Run screens by phase (battle with shop, reward, camp, end-of-run summary) and the shared shop. |
 | `content/armies.ts` | Board size per act, enemy army sizes and piece odds, default starting army, army caps. |
 | `ui/App.tsx` | Menu (continue/new run, quick skirmish, seed), settings persistence, quick-play wrapper. |
+| `ui/Modal.tsx` | Centred pop-up for decisions you must make before carrying on (promotion, rewards); no backdrop dismiss. |
 | `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker. |
 | `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |
 | `ui/battle/view.ts` | Pure: board view model updated event by event; event durations. |

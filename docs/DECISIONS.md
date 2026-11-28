@@ -281,3 +281,10 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
 - **Shop filtering:** with a piece selected, the shop lists only the abilities that can go on that piece's type
   (slot numbers unchanged). With nothing selected it lists everything, so you can still browse. Recruit and relic
   cards always show.
+- **Promotion pop-up:** choosing a promotion piece is a centred pop-up over the board, with a picture and name for each
+  piece. Each option also lists the abilities the piece would lose by becoming that type, since abilities that don't
+  fit the new type fall off. "Choose a different move" backs out of the move entirely.
+- **Reward pop-up:** after a won battle, the reward is a centred pop-up over the battle summary. Tapping the backdrop
+  doesn't close it; the run only moves on once you take a reward or skip. Skipping (`skipReward`) gives nothing and
+  goes to camp. It needs a second tap to confirm, so a stray tap can't throw the reward away. A free recruit can't be
+  chosen while the army is full, which the pop-up now shows on the button itself instead of after the tap.

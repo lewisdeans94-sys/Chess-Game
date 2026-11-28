@@ -17,6 +17,7 @@ import {
   rerollShop,
   runGold,
   sellAbility,
+  skipReward,
   stageLabel,
   updateBattle,
   type BattleSummary,
@@ -24,6 +25,8 @@ import {
   type RunState,
 } from '../../run/run';
 import { BattleScreen, type BattleController, type Settings } from '../battle/BattleScreen';
+import { PieceIcon } from '../battle/Board';
+import { Modal } from '../Modal';
 import { clearRun, saveRun } from '../save';
 import { ShopPanel } from './ShopPanel';
 import { embersText } from '../meta/format';
@@ -113,7 +116,7 @@ export function RunScreen({ initial, settings, onSettings, onExit, onNewRun, onR
         />
       );
     case 'reward':
-      return <RewardScreen run={run} onChoose={(i) => act(chooseReward(run, i))} message={message} />;
+      return <RewardScreen run={run} onChoose={(i) => act(chooseReward(run, i))} onSkip={() => act(skipReward(run))} message={message} />;
     case 'camp':
       return <CampScreen run={run} act={act} message={message} onExit={onExit} />;
     case 'won':
@@ -313,35 +316,52 @@ function BattleSummaryCard({ summary }: { summary: BattleSummary }) {
   );
 }
 
-function RewardScreen({ run, onChoose, message }: { run: RunState; onChoose(i: number): void; message: string }) {
+/**
+ * After a won battle: the summary stays on screen behind a centred pop-up that has to be dealt with
+ * before the run moves on. Pick one reward, or skip (tap twice, so a stray tap can't throw it away).
+ */
+function RewardScreen({ run, onChoose, onSkip, message }: { run: RunState; onChoose(i: number): void; onSkip(): void; message: string }) {
+  const [confirmSkip, setConfirmSkip] = useState(false);
+  const full = run.army.length >= armyCap(run);
   return (
     <main className="screen">
       {run.lastBattle && <BattleSummaryCard summary={run.lastBattle} />}
-      <h2>Choose a reward</h2>
-      <div className="reward-grid">
-        {run.reward!.map((r, i) => (
-          <button type="button" key={i} className="reward" onClick={() => onChoose(i)}>
-            {r.kind === 'gold' ? (
-              <>
-                <strong>+{r.amount} gold</strong>
-                <span className="muted small">You have {run.gold}g</span>
-              </>
-            ) : r.kind === 'relic' ? (
-              <>
-                <strong>Relic: {RELIC_BY_ID[r.id].name}</strong>
-                <span className="muted small">{RELIC_BY_ID[r.id].description}</span>
-              </>
-            ) : (
-              <>
-                <strong>Free recruit: {PIECE_LABEL[r.type]}</strong>
-                <span className="muted small">Joins your army now</span>
-              </>
-            )}
-          </button>
-        ))}
-      </div>
       <RelicBar relics={run.relics} />
-      {message && <p className="shop-blocker">{message}</p>}
+      <Modal title="Choose a reward" subtitle={run.lastBattle?.boss ? 'Boss defeated! Take one relic.' : 'Battle won! Take one.'} className="modal-wide">
+        <div className="reward-grid">
+          {run.reward!.map((r, i) => {
+            const blocked = r.kind === 'recruit' && full;
+            return (
+              <button type="button" key={i} className={`reward reward-${r.kind}`} onClick={() => onChoose(i)} disabled={blocked}>
+                {r.kind === 'gold' ? (
+                  <>
+                    <span className="reward-art coin-big" aria-hidden />
+                    <strong>+{r.amount} gold</strong>
+                    <span className="muted small">You have {run.gold}g</span>
+                  </>
+                ) : r.kind === 'relic' ? (
+                  <>
+                    <span className="reward-art relic-gem" aria-hidden />
+                    <strong>{RELIC_BY_ID[r.id].name}</strong>
+                    <span className="small">{RELIC_BY_ID[r.id].description}</span>
+                    <span className="muted small">Relic · lasts the whole run</span>
+                  </>
+                ) : (
+                  <>
+                    <PieceIcon type={r.type} className="reward-art" />
+                    <strong>Free {PIECE_LABEL[r.type].toLowerCase()}</strong>
+                    <span className="muted small">{blocked ? 'Your army is full' : 'Joins your army now'}</span>
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {message && <p className="shop-blocker">{message}</p>}
+        <button type="button" className={`ghost modal-cancel${confirmSkip ? ' confirm' : ''}`} onClick={() => (confirmSkip ? onSkip() : setConfirmSkip(true))}>
+          {confirmSkip ? 'Tap again to skip the reward' : 'Skip reward'}
+        </button>
+      </Modal>
     </main>
   );
 }

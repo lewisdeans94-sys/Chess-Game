@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RARITIES } from '../../content';
 import { getAbility, isReady, squareName, type AbilityInstance, type GameState, type PieceType } from '../../engine';
-import { Board } from './Board';
+import { Modal } from '../Modal';
+import { Board, PieceIcon } from './Board';
 import { statusText } from './describe';
 import { visibleSquares } from './fog';
 import { useBattle, type BattleSource } from './useBattle';
@@ -13,6 +14,29 @@ export interface Settings {
 }
 
 const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
+
+/** The centred promotion choice: a picture and name per piece, plus any abilities the piece would lose. */
+export function PromotionDialog({ options, abilities, onPick, onCancel }: { options: PieceType[]; abilities: AbilityInstance[]; onPick(p: PieceType): void; onCancel(): void }) {
+  return (
+    <Modal title="Promote your pawn" subtitle="Your pawn reached the far side. Choose what it becomes.">
+      <div className="promo-grid">
+        {options.map((p) => {
+          const lost = abilities.filter((a) => !getAbility(a.id).pieces.includes(p)).map((a) => getAbility(a.id).name);
+          return (
+            <button type="button" key={p} className="promo-option" onClick={() => onPick(p)} aria-label={`Promote to ${PIECE_LABEL[p]}`}>
+              <PieceIcon type={p} />
+              <strong>{PIECE_LABEL[p]}</strong>
+              {lost.length > 0 && <span className="promo-lose">Loses {lost.join(', ')}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" className="ghost modal-cancel" onClick={onCancel}>
+        Choose a different move
+      </button>
+    </Modal>
+  );
+}
 
 function abilityState(a: AbilityInstance): string {
   const def = getAbility(a.id);
@@ -127,6 +151,14 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
               </div>
             ))}
           </div>
+          {q?.kind === 'promotion' && (
+            <PromotionDialog
+              options={q.options}
+              abilities={selectedPiece?.abilities ?? []}
+              onPick={(p) => b.respond({ kind: 'promotion', piece: p })}
+              onCancel={b.cancel}
+            />
+          )}
           {b.phase === 'over' && (
             <div className="overlay" role="dialog" aria-label="Battle over">
               <h2>{b.game.status.kind === 'win' ? (b.game.status.winner === 'white' ? 'Victory' : 'Defeat') : 'Draw'}</h2>
@@ -148,7 +180,7 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
           </div>
         </div>
 
-        {q && (
+        {q && q.kind !== 'promotion' && (
           <div className="prompt" data-testid="prompt">
             <p>{q.prompt}</p>
             <div className="row wrap">
@@ -156,12 +188,6 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
                 q.options.map((o) => (
                   <button type="button" key={o.ability ?? 'base'} onClick={() => b.respond({ kind: 'ability', ability: o.ability })}>
                     {o.label}
-                  </button>
-                ))}
-              {q.kind === 'promotion' &&
-                q.options.map((p) => (
-                  <button type="button" key={p} onClick={() => b.respond({ kind: 'promotion', piece: p })}>
-                    {PIECE_LABEL[p]}
                   </button>
                 ))}
               {q.kind === 'square' && q.allowNone && (
