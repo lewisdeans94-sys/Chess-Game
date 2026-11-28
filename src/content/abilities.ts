@@ -512,7 +512,7 @@ const LEGENDARY: AbilityDef[] = [
   ability('hydra', 'Hydra', 'legendary', NON_KING, 'When captured, splits into 2 pawns on adjacent empty squares.', {
     onCaptured: ({ fx, victim, square }) => {
       const spots = neighbours(fx, square)
-        .filter((sq) => fx.isFree(sq) && !strandsPawn(fx, { type: 'pawn', side: victim.side }, sq))
+        .filter((sq) => fx.isFree(sq) && fx.terrainAt(sq) !== 'hazard' && !strandsPawn(fx, { type: 'pawn', side: victim.side }, sq))
         .slice(0, 2);
       if (spots.length === 0) return;
       fx.trigger(victim.id, 'hydra', square);

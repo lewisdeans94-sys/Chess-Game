@@ -118,7 +118,7 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
               setInfoSquare(null);
               b.tap(sq);
             }}
-            onInfo={(sq) => setInfoSquare(b.game.squares[sq] ? sq : null)}
+            onInfo={(sq) => setInfoSquare(b.game.squares[sq] || b.game.terrain[sq] !== 'normal' ? sq : null)}
           />
           <div className="toasts" aria-live="polite">
             {b.toasts.map((t) => (
@@ -198,6 +198,24 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
           </div>
         )}
 
+        {infoSquare !== null && b.game.terrain[infoSquare] !== 'normal' && (
+          <div className="info" role="dialog" aria-label="Square info">
+            <div className="row spread">
+              <h3>{b.game.terrain[infoSquare] === 'hazard' ? 'Hazard' : 'Blocked'} · {squareName(b.game, infoSquare)}</h3>
+              {!infoPiece && (
+                <button type="button" className="ghost" onClick={() => setInfoSquare(null)} aria-label="Close">
+                  ✕
+                </button>
+              )}
+            </div>
+            <p className="muted small">
+              {b.game.terrain[infoSquare] === 'hazard'
+                ? 'A pawn that ends its move here is destroyed (no gold for anyone). Other pieces can stand here safely.'
+                : 'Nothing can stand here, and sliding pieces stop before it. Knights can jump over it.'}
+            </p>
+          </div>
+        )}
+
         {infoPiece && (
           <div className="info" role="dialog" aria-label="Piece info">
             <div className="row spread">
@@ -213,7 +231,7 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
         )}
 
         {!q && !selectedPiece && !infoPiece && b.phase === 'player' && (
-          <p className="muted hint">Tap a piece to see its moves. Long-press (or right-click) any piece to read its abilities.</p>
+          <p className="muted hint">Tap a piece to see its moves. Long-press (or right-click) any piece or special square to read about it.</p>
         )}
 
         {renderExtra?.(b)}

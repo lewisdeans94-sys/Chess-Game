@@ -89,8 +89,9 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
         {hazard && (
           <>
             <rect x={x + 0.08} y={y + 0.08} width={0.84} height={0.84} rx={0.18} className="sq-hazard" />
-            <text x={x + 0.5} y={y + 0.62} textAnchor="middle" className="sq-hazard-mark">
-              !
+            {/* A faint pawn: hazards only claim pawns. */}
+            <text x={x + 0.5} y={y + 0.56} textAnchor="middle" dominantBaseline="central" className="sq-hazard-mark">
+              {GLYPH.pawn}
             </text>
           </>
         )}

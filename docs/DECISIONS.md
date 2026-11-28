@@ -268,3 +268,12 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
 - **No raw power:** unlocks only add options (abilities in the pool, a starting relic choice, army shapes).
 - **Saves:** the profile is saved separately from the run. Run saves are now version 3 (with run id, tier, army,
   starting relic and pool), migrating versions 1 and 2: those runs get the full 36-ability pool and tier 0.
+
+## Playtest feedback (after Phase 7)
+
+- **Hazards stay pawn-only,** as the design doc's example says, but the square now shows a faint pawn, and long-pressing
+  (or right-clicking) any hazard or blocked square explains its rule. Hydra pawns no longer split onto hazard squares,
+  where they used to sit unharmed (they hadn't moved there, so they didn't fall), which looked like a bug.
+- **Shop filtering:** with a piece selected, the shop lists only the abilities that can go on that piece's type
+  (slot numbers unchanged). With nothing selected it lists everything, so you can still browse. Recruit and relic
+  cards always show.

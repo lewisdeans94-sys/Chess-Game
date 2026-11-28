@@ -41,6 +41,10 @@ function piecesText(pieces: readonly PieceType[]): string {
 }
 
 export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCap, onBuy, onRecruit, onReroll, onSell, onBuyRelic, rerollCost, priceFor, message, hideTitle }: ShopPanelProps) {
+  // With a piece selected, only show abilities that can go on that type of piece (keeping slot numbers).
+  const fitting = shop.abilities
+    .map((offer, slot) => ({ offer, slot }))
+    .filter(({ offer }) => !target || getAbility(offer.abilityId).pieces.includes(target.type));
   return (
     <section className="shop" aria-label="Shop">
       <div className="row spread">
@@ -64,8 +68,11 @@ export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCa
       {blocker && <p className="shop-blocker">{blocker}</p>}
       {message && <p className="shop-message" role="status">{message}</p>}
 
+      {target && fitting.length === 0 && (
+        <p className="muted small">Nothing in stock fits {target.label}. Reroll, or select another piece.</p>
+      )}
       <div className="shop-grid">
-        {shop.abilities.map((offer, slot) => {
+        {fitting.map(({ offer, slot }) => {
           const def = getAbility(offer.abilityId);
           const price = target ? priceFor(target.abilities, def.id) : def.price;
           const problem = offer.sold ? 'Sold' : !target ? 'Choose a piece' : loadoutProblem(target.type, target.abilities, def.id);
@@ -81,7 +88,7 @@ export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCa
               </div>
               <p className="card-desc">{def.description}</p>
               <button type="button" disabled={disabled} onClick={() => onBuy(slot)} title={problem ?? undefined}>
-                {offer.sold ? 'Sold' : problem && problem !== 'Choose a piece' ? "Doesn't fit" : 'Buy'}
+                {offer.sold ? 'Sold' : problem?.startsWith('This piece already') ? 'Already has it' : problem?.startsWith('A piece holds') ? 'No free slot' : 'Buy'}
               </button>
             </article>
           );

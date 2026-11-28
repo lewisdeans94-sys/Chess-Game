@@ -93,3 +93,14 @@ describe('Royal Decree', () => {
     expect(legalMoves(checked).some((m) => m.capture !== null && checked.pieces[checked.squares[m.capture]!]?.type === 'king')).toBe(false);
   });
 });
+
+describe('Hydra and hazards', () => {
+  it('never splits pawns onto hazard squares', () => {
+    // Black rook takes the Hydra knight on c3; b2 (the first neighbour) is a hazard, so the pawns go elsewhere.
+    const s = pos('4k/5/r1N2/1h3/4K b', { c3: ['hydra'] });
+    const res = play(s, 'a3c3');
+    const spawned = res.events.filter((e) => e.type === 'pieceSpawned').map((e) => (e.type === 'pieceSpawned' ? squareName(s, e.square) : ''));
+    expect(spawned).toHaveLength(2);
+    expect(spawned).not.toContain('b2');
+  });
+});

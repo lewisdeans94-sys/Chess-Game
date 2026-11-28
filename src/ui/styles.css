@@ -555,9 +555,9 @@ button.action {
   stroke-dasharray: 0.08 0.06;
 }
 .sq-hazard-mark {
-  font-size: 0.3px;
-  font-weight: 800;
-  fill: rgba(150, 40, 90, 0.75);
+  font-size: 0.42px;
+  fill: rgba(150, 40, 90, 0.45);
+  font-family: 'DejaVu Sans', 'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', serif;
   pointer-events: none;
 }
 
