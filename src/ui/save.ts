@@ -1,4 +1,4 @@
-import { isRunState, type RunState } from '../run/run';
+import { migrateRun, type RunState } from '../run/run';
 
 /**
  * Auto-save for the current run: IndexedDB when available, localStorage as a fallback, and a
@@ -76,8 +76,7 @@ export async function loadRun(): Promise<RunState | null> {
   }
   if (!raw) return null;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return isRunState(parsed) ? parsed : null;
+    return migrateRun(JSON.parse(raw));
   } catch {
     return null;
   }

@@ -4,6 +4,7 @@ import { difficultyFor, RARITIES, type Act } from '../../content';
 import { getAbility, isInCheck, kingsOf, legalMoves, makeMove, type GameEvent, type GameState, type Move, type PieceId, type Square } from '../../engine';
 import { answer, groupMoves, nextQuestion, type Answer, type Question } from './choices';
 import { describeEvent } from './describe';
+import { visibleSquares } from './fog';
 import { applyEventToView, scaledDuration, viewFromState, type AnimationSpeed, type View } from './view';
 
 /** Quick-play settings from the menu. */
@@ -19,6 +20,8 @@ export interface BattleSource {
   state: GameState;
   act: Act;
   boss: boolean;
+  /** Fog of War: hide enemy pieces far from the player's (display only). */
+  fog?: boolean;
 }
 
 export interface BattleHooks {
@@ -70,6 +73,9 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
   const [lastMove, setLastMove] = useState<{ from: Square; to: Square } | null>(null);
   const [shownGold, setShownGold] = useState(initial.state.gold.white);
   const [aiInfo, setAiInfo] = useState<string>('');
+  /** Fog Lantern: the enemy's planned move, shown until the next move. */
+  const [plan, setPlan] = useState<{ from: Square; to: Square } | null>(null);
+  const fogRef = useRef(initial.fog ?? false);
 
   const gameRef = useRef(game);
   const viewRef = useRef(view);
@@ -178,7 +184,12 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
       let v = viewRef.current;
       for (const e of events) {
         if (run !== runRef.current) return;
-        const line = describeEvent(e, v, final);
+        let line = describeEvent(e, v, final);
+        // Fog of War: don't narrate enemy moves the player can't see.
+        if (line && fogRef.current && e.type === 'moved' && v[e.pieceId]?.side === 'black') {
+          const seen = visibleSquares(final, v);
+          if (!seen.has(e.from) && !seen.has(e.to)) line = 'Something moves in the fog…';
+        }
         if (line) {
           const p = 'pieceId' in e ? v[e.pieceId] : undefined;
           pushLog(line, 'side' in e ? e.side : (p?.side ?? 'neutral'));
@@ -222,6 +233,7 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
     gameRef.current = state;
     setGame(state);
     hooksRef.current.onStateChange?.(state);
+    setPlan(null);
     setSelected(null);
     setPending(null);
     setLastMove({ from: move.from, to: move.to !== move.from ? move.to : (move.capture ?? move.target ?? move.from) });
@@ -258,6 +270,27 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
       setPhase('player');
     }
   };
+
+  /**
+   * Fog Lantern: ask the AI what it would play if it were its turn now (full strength, no
+   * blunders) and show that move until the next move is made.
+   */
+  const revealPlan = useCallback(async (): Promise<boolean> => {
+    const client = clientRef.current;
+    const s = gameRef.current;
+    if (!client || s.status.kind !== 'ongoing') return false;
+    const asEnemy: GameState = { ...s, turn: 'black', decree: null, turnStart: null, enPassant: null };
+    const { act, boss } = configRef.current;
+    const options = { ...searchOptionsFor(asEnemy, difficultyFor(act, boss)), blunderChance: 0 };
+    try {
+      const result = await client.chooseMove(asEnemy, options);
+      if (!result.move) return false;
+      setPlan({ from: result.move.from, to: result.move.to !== result.move.from ? result.move.to : (result.move.capture ?? result.move.from) });
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
 
   const commit = useCallback((move: Move) => {
     void flow.current.runMove(move, runRef.current);
@@ -375,6 +408,8 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
     setLastMove(null);
     setShownGold(state.gold.white);
     setAiInfo('');
+    setPlan(null);
+    fogRef.current = next.fog ?? false;
     hooksRef.current.onStateChange?.(state);
     if (state.turn === 'black' && state.status.kind === 'ongoing') void flow.current.aiTurn(state, runRef.current);
   }, []);
@@ -419,6 +454,9 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
     respond,
     triggerAction,
     applyExternal,
+    plan,
+    revealPlan,
+    fog: fogRef.current,
     addToast,
     cancel,
     skip,

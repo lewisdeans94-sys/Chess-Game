@@ -170,14 +170,17 @@ describe('a whole run', () => {
     expect(run.stats).toMatchObject({ battlesWon: 12, bossesBeaten: 3 });
   });
 
-  it('boss rewards are doubled', () => {
+  it('a boss win pays 8g and offers a choice of 3 relics', () => {
     let run = newRun({ seed: 'boss' });
     for (let i = 0; i < 3; i++) run = ok(continueRun(ok(chooseReward(end(run, WIN), 0))));
     expect(stageLabel(run)).toBe('Act 1 · Boss');
+    expect(run.battle!.bossId).toBe('twinQueens');
     run = end(run, WIN);
     expect(run.lastBattle!.winGold).toBe(8);
-    expect(run.reward![0]).toEqual({ kind: 'gold', amount: 8 });
+    expect(run.reward!.map((r) => r.kind)).toEqual(['relic', 'relic', 'relic']);
     expect(run.act).toBe(2);
+    const chosen = ok(chooseReward(run, 1));
+    expect(chosen.relics).toHaveLength(1);
   });
 });
 

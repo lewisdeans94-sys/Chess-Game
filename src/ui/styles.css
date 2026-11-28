@@ -739,3 +739,63 @@ button:disabled {
 .camp-actions {
   justify-content: flex-start;
 }
+
+/* ---------- Phase 6: fog, lantern plan, relics, modifiers, bosses ---------- */
+.sq-fog {
+  fill: rgba(40, 32, 60, 0.42);
+  pointer-events: none;
+}
+.sq-plan {
+  fill: none;
+  stroke: #ff8a3d;
+  stroke-width: 0.07;
+  stroke-dasharray: 0.12 0.08;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  border: 1.5px solid var(--muted);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.85rem;
+  background: var(--panel);
+  color: var(--text);
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+.chip.modifier {
+  border-color: var(--danger);
+}
+.chip.relic {
+  border-color: var(--gold);
+}
+.info-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.boss-banner {
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  background: var(--panel);
+  border-left: 6px solid var(--danger);
+}
+.boss-banner p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.card.relic-card {
+  border-color: var(--gold);
+  border-style: double;
+  border-width: 4px;
+}
+.free-tag {
+  color: var(--spawn);
+  font-weight: 800;
+}

@@ -1,5 +1,5 @@
-import { RARITIES, RECRUIT_PRICES, REROLL_COST } from '../../content';
-import { getAbility, loadoutPrice, loadoutProblem, sellValue, type AbilityId, type AbilityInstance, type PieceType } from '../../engine';
+import { RARITIES, RECRUIT_PRICES, RELIC_BY_ID, SHOP_RELIC_PRICE } from '../../content';
+import { getAbility, loadoutProblem, sellValue, type AbilityId, type AbilityInstance, type PieceType } from '../../engine';
 import type { ShopState } from '../../run/run';
 
 const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
@@ -24,6 +24,11 @@ export interface ShopPanelProps {
   onRecruit(): void;
   onReroll(): void;
   onSell(abilityId: AbilityId): void;
+  onBuyRelic(): void;
+  /** What a reroll costs right now (Reroll Token aware). */
+  rerollCost: number;
+  /** Price of an ability for the target (Thrifty and Fast Learner aware). */
+  priceFor(abilities: readonly AbilityInstance[], abilityId: AbilityId): number;
   message?: string;
   /** Hide the "Shop" heading (when the panel sits inside its own collapsible header). */
   hideTitle?: boolean;
@@ -35,8 +40,7 @@ function piecesText(pieces: readonly PieceType[]): string {
   return pieces.map((p) => PIECE_LABEL[p]).join(' or ');
 }
 
-export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCap, onBuy, onRecruit, onReroll, onSell, message, hideTitle }: ShopPanelProps) {
-  const rerollCost = shop.freeReroll ? 0 : REROLL_COST;
+export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCap, onBuy, onRecruit, onReroll, onSell, onBuyRelic, rerollCost, priceFor, message, hideTitle }: ShopPanelProps) {
   return (
     <section className="shop" aria-label="Shop">
       <div className="row spread">
@@ -63,14 +67,14 @@ export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCa
       <div className="shop-grid">
         {shop.abilities.map((offer, slot) => {
           const def = getAbility(offer.abilityId);
-          const price = target ? loadoutPrice(target.abilities, def.id) : def.price;
+          const price = target ? priceFor(target.abilities, def.id) : def.price;
           const problem = offer.sold ? 'Sold' : !target ? 'Choose a piece' : loadoutProblem(target.type, target.abilities, def.id);
           const disabled = !!problem || !!blocker || gold < price;
           return (
             <article key={offer.abilityId} className={`card${offer.sold ? ' sold' : ''}`} style={{ borderColor: RARITIES[def.rarity].glow }}>
               <header className="row spread">
                 <strong>{def.name}</strong>
-                <span className="price">{price}g</span>
+                <span className="price">{price === 0 && target ? <span className="free-tag">Free</span> : `${price}g`}</span>
               </header>
               <div className="muted small">
                 {def.rarity} · {piecesText(def.pieces)}
@@ -82,6 +86,18 @@ export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCa
             </article>
           );
         })}
+        {shop.relic && (
+          <article className={`card relic-card${shop.relic.sold ? ' sold' : ''}`}>
+            <header className="row spread">
+              <strong>Relic: {RELIC_BY_ID[shop.relic.id].name}</strong>
+              <span className="price">{SHOP_RELIC_PRICE}g</span>
+            </header>
+            <p className="card-desc">{RELIC_BY_ID[shop.relic.id].description}</p>
+            <button type="button" disabled={shop.relic.sold || !!blocker || gold < SHOP_RELIC_PRICE} onClick={onBuyRelic}>
+              {shop.relic.sold ? 'Sold' : 'Buy relic'}
+            </button>
+          </article>
+        )}
         {shop.recruit && (
           <article className={`card recruit${shop.recruit.sold ? ' sold' : ''}`}>
             <header className="row spread">

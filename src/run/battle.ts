@@ -1,7 +1,12 @@
 import {
   ABILITIES,
+  ABILITY_BY_ID,
   ACT_BOARD_SIZE,
+  BOSS_BY_ACT,
   BOSS_EXTRA_PIECES,
+  MODIFIER_BY_ID,
+  RELIC_BY_ID,
+  USURPER_COPIES,
   difficultyFor,
   ENEMY_ABILITY_COUNT,
   ENEMY_ARMY_SIZE,
@@ -10,16 +15,21 @@ import {
   TERRAIN_PAIRS,
   withContentRules,
   type Act,
+  type BossDef,
+  type ModifierId,
+  type RelicId,
 } from '../content';
 import {
   advance,
   createGame,
   isInCheck,
+  PIECE_VALUE,
   legalMoves,
   pseudoLegalMoves,
   Rng,
   seedRng,
   toSquare,
+  type AbilityId,
   type AbilityInstance,
   type GameState,
   type PieceSetup,
@@ -51,6 +61,61 @@ export interface BattleSpec {
   terrain?: boolean;
   /** Gold the player starts the battle with. */
   gold?: number;
+  /** The player's relics (board relics become side-wide abilities; Second Rank adds a pawn). */
+  relics?: readonly RelicId[];
+  /** Enemy modifiers for this battle. */
+  modifiers?: readonly ModifierId[];
+}
+
+/** Id prefix for pieces that exist for one battle only (Second Rank's pawn): they never join the army. */
+export const TEMPORARY_PIECE_PREFIX = 'x';
+
+/** The player's strongest ability (highest rarity, then price; first in army order on ties). */
+export function strongestAbility(player: readonly PlayerPieceSpec[]): AbilityId | null {
+  const order = RARITY_ORDER;
+  let best: { id: AbilityId; rank: number; price: number } | null = null;
+  for (const p of player) {
+    for (const a of p.abilities ?? []) {
+      const def = ABILITY_BY_ID[a.id];
+      if (!def) continue;
+      const rank = order.indexOf(def.rarity);
+      if (!best || rank > best.rank || (rank === best.rank && def.price > best.price)) best = { id: def.id, rank, price: def.price };
+    }
+  }
+  return best?.id ?? null;
+}
+
+/** Add an ability to a set-up piece if it fits, has room, and isn't already held. */
+function addAbility(piece: PieceSetup, id: AbilityId): boolean {
+  const def = ABILITY_BY_ID[id];
+  const held = (piece.abilities ?? []).map((a) => (typeof a === 'string' ? a : a.id));
+  if (!def || !def.pieces.includes(piece.type) || held.includes(id) || held.length >= 2) return false;
+  piece.abilities = [...(piece.abilities ?? []), id];
+  return true;
+}
+
+/** Battle-setup effects of modifiers and the boss on the enemy army. */
+function applyEnemySetup(black: PieceSetup[], modifiers: readonly ModifierId[], boss: BossDef | null, usurped: AbilityId | null, rng: Rng): void {
+  for (const id of modifiers) {
+    const setup = MODIFIER_BY_ID[id].setup;
+    if (setup === 'berserkers') {
+      for (const piece of black) {
+        const commons = ABILITIES.filter((a) => a.rarity === 'common' && a.pieces.includes(piece.type));
+        if (commons.length) addAbility(piece, rng.pick(commons).id);
+      }
+    } else if (setup === 'eliteGuard') {
+      const king = black.find((p) => p.type === 'king');
+      if (king) addAbility(king, 'secondWind');
+    }
+  }
+  if (boss?.usurps && usurped) {
+    const byValue = [...black].sort((a, b) => PIECE_VALUE[b.type] - PIECE_VALUE[a.type]);
+    let copies = 0;
+    for (const piece of byValue) {
+      if (copies >= USURPER_COPIES) break;
+      if (addAbility(piece, usurped)) copies++;
+    }
+  }
 }
 
 /**
@@ -179,14 +244,33 @@ export function generateBattle(spec: BattleSpec): GeneratedBattle {
   const rng = new Rng(seedRng(`battle:${spec.seed}`));
   const size = ACT_BOARD_SIZE[spec.act];
   const difficulty = difficultyFor(spec.act, spec.boss);
-  const enemyArmy = rollEnemyArmy(spec.act, spec.boss, rng);
-  const playerTypes = spec.player.map((p) => p.type);
+  const boss = spec.boss ? BOSS_BY_ACT[spec.act] : null;
+  const enemyArmy = boss?.army ? [...boss.army] : rollEnemyArmy(spec.act, spec.boss, rng);
+  const relics = spec.relics ?? [];
+  const modifiers = spec.boss ? [] : (spec.modifiers ?? []);
+  const usurped = boss?.usurps ? strongestAbility(spec.player) : null;
+
+  // Second Rank: one extra pawn for this battle only (if there's room at home).
+  const player: PlayerPieceSpec[] = [...spec.player];
+  if (relics.includes('secondRank') && player.length < size * 2) player.push({ type: 'pawn', id: `${TEMPORARY_PIECE_PREFIX}1` });
+  const playerTypes = player.map((p) => p.type);
+
+  const sideAbilities = { white: [] as AbilityId[], black: [] as AbilityId[] };
+  for (const id of relics) {
+    const ability = RELIC_BY_ID[id].sideAbility;
+    if (ability) sideAbilities.white.push(ability);
+  }
+  for (const id of modifiers) {
+    const sa = MODIFIER_BY_ID[id].sideAbility;
+    if (sa) sideAbilities[sa.side].push(sa.id);
+  }
+  if (boss?.sideAbility) sideAbilities.black.push(boss.sideAbility);
 
   let best: { state: GameState; tier: FairnessTier; attempt: number } | null = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const whiteSquares = placeArmy(playerTypes, size, size, 'white', rng);
     const blackSquares = placeArmy(enemyArmy, size, size, 'black', rng);
-    const white: PieceSetup[] = spec.player.map((p, i) => {
+    const white: PieceSetup[] = player.map((p, i) => {
       const setup: PieceSetup = { type: p.type, side: 'white', square: whiteSquares[i]! };
       if (p.id) setup.id = p.id;
       if (p.abilities?.length) setup.abilities = p.abilities;
@@ -194,6 +278,7 @@ export function generateBattle(spec: BattleSpec): GeneratedBattle {
     });
     const black: PieceSetup[] = enemyArmy.map((type, i) => ({ type, side: 'black', square: blackSquares[i]! }));
     giveEnemyAbilities(black, ENEMY_ABILITY_COUNT[spec.act], difficulty.maxEnemyAbilityRarity, rng);
+    applyEnemySetup(black, modifiers, boss, usurped, rng);
     const terrain = spec.terrain === false ? {} : rollTerrain(spec.act, size, rng);
     const state = createGame(
       withContentRules({
@@ -203,6 +288,7 @@ export function generateBattle(spec: BattleSpec): GeneratedBattle {
         terrain,
         seed: `game:${spec.seed}`,
         gold: { white: spec.gold ?? 0 },
+        sideAbilities,
       }),
     );
     const tier = fairnessTier(state);

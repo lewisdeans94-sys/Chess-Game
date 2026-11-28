@@ -14,7 +14,22 @@ import {
   REROLL_COST,
   REWARD_GOLD,
   SHOP_ABILITY_SLOTS,
+  BOSS_BY_ACT,
+  BOSS_RELIC_CHOICES,
+  FAST_LEARNER_EVERY,
+  MODIFIERS,
+  MODIFIERS_PER_BATTLE,
+  RELIC_BY_ID,
+  RELICS,
+  REROLL_TOKEN_COST,
+  REWARD_RELIC_CHANCE,
+  SHOP_RELIC_CHANCE,
+  SHOP_RELIC_PRICE,
+  WAR_CHEST_INTEREST_CAP,
   type Act,
+  type BossId,
+  type ModifierId,
+  type RelicId,
 } from '../content';
 import {
   endTurn,
@@ -38,7 +53,7 @@ import {
   type PieceType,
   type RngState,
 } from '../engine';
-import { generateBattle, type FairnessTier } from './battle';
+import { generateBattle, TEMPORARY_PIECE_PREFIX, type FairnessTier } from './battle';
 
 /**
  * The run: three acts of battles, each ending in a boss. Surviving pieces, their abilities and gold
@@ -47,7 +62,7 @@ import { generateBattle, type FairnessTier } from './battle';
  * move and resumed exactly.
  */
 
-export const RUN_VERSION = 1;
+export const RUN_VERSION = 2;
 
 export type RecruitType = Exclude<PieceType, 'king'>;
 
@@ -60,11 +75,13 @@ export interface ArmyPiece {
 export interface ShopState {
   abilities: { abilityId: AbilityId; sold: boolean }[];
   recruit: { type: RecruitType; sold: boolean } | null;
+  /** Sometimes stocked (10% per battle): a relic at a fixed price. */
+  relic: { id: RelicId; sold: boolean } | null;
   /** The first reroll each battle is free. */
   freeReroll: boolean;
 }
 
-export type RewardOption = { kind: 'gold'; amount: number } | { kind: 'recruit'; type: RecruitType };
+export type RewardOption = { kind: 'gold'; amount: number } | { kind: 'recruit'; type: RecruitType } | { kind: 'relic'; id: RelicId };
 
 export interface BattleRecord {
   state: GameState;
@@ -77,6 +94,11 @@ export interface BattleRecord {
   startGold: number;
   /** Gold spent in the shop during this battle (for stats). */
   spent: number;
+  /** Enemy modifiers in play (never on bosses). */
+  modifiers: ModifierId[];
+  bossId: BossId | null;
+  /** Fog Lantern used this battle. */
+  lanternUsed: boolean;
 }
 
 export interface BattleSummary {
@@ -123,6 +145,9 @@ export interface RunState {
   interestCap: number;
   lastBattle: BattleSummary | null;
   stats: RunStats;
+  relics: RelicId[];
+  /** Abilities bought this run (Fast Learner makes every 3rd free). */
+  abilitiesBought: number;
 }
 
 export type RunResult = { ok: true; run: RunState; events: GameEvent[] } | { ok: false; reason: string };
@@ -178,7 +203,7 @@ function uidOf(pieceId: PieceId): number | null {
 // Shop and rewards
 // ---------------------------------------------------------------------------
 
-export function rollShop(armyTypes: ReadonlySet<PieceType>, rng: Rng): ShopState {
+export function rollShop(armyTypes: ReadonlySet<PieceType>, rng: Rng, relics: readonly RelicId[] = [], keepRelic?: ShopState['relic']): ShopState {
   const fits = (a: (typeof ABILITIES)[number]) => a.pieces.some((t) => armyTypes.has(t));
   const chosen = new Set<AbilityId>();
   const rarityWeights = RARITY_ORDER.map((r) => ({ value: r, weight: RARITIES[r].shopOdds }));
@@ -189,9 +214,26 @@ export function rollShop(armyTypes: ReadonlySet<PieceType>, rng: Rng): ShopState
     if (pool.length === 0) break;
     chosen.add(rng.pick(pool).id);
   }
+  // Merchant's Seal: at least one Rare or better.
+  const rareOrBetter = (id: AbilityId) => RARITY_ORDER.indexOf(getAbility(id).rarity) >= RARITY_ORDER.indexOf('rare');
+  if (relics.includes('merchantsSeal') && ![...chosen].some(rareOrBetter)) {
+    const pool = ABILITIES.filter((a) => fits(a) && !chosen.has(a.id) && rareOrBetter(a.id));
+    if (pool.length > 0) {
+      const list = [...chosen];
+      list[list.length - 1] = rng.pick(pool).id;
+      chosen.clear();
+      for (const id of list) chosen.add(id);
+    }
+  }
+  let relic: ShopState['relic'] = keepRelic ?? null;
+  if (keepRelic === undefined) {
+    const unowned = RELICS.filter((r) => !relics.includes(r.id));
+    relic = unowned.length > 0 && rng.chance(SHOP_RELIC_CHANCE) ? { id: rng.pick(unowned).id, sold: false } : null;
+  }
   return {
     abilities: [...chosen].map((abilityId) => ({ abilityId, sold: false })),
     recruit: { type: rollRecruit(rng), sold: false },
+    relic,
     freeReroll: true,
   };
 }
@@ -207,9 +249,33 @@ function armyTypes(run: RunState): Set<PieceType> {
 }
 
 function rollRewards(run: RunState, rng: Rng, act: Act, boss: boolean): RewardOption[] {
-  const options: RewardOption[] = [{ kind: 'gold', amount: REWARD_GOLD[act] * (boss ? 2 : 1) }];
+  const unowned = RELICS.filter((r) => !run.relics.includes(r.id)).map((r) => r.id);
+  const gold: RewardOption = { kind: 'gold', amount: REWARD_GOLD[act] * (boss ? 2 : 1) };
+  if (boss) {
+    // A boss win offers a choice of relics; gold fills in if fewer remain.
+    const picks = rng.shuffle(unowned).slice(0, BOSS_RELIC_CHOICES);
+    const options: RewardOption[] = picks.map((id) => ({ kind: 'relic', id }));
+    if (options.length < BOSS_RELIC_CHOICES) options.push(gold);
+    return options;
+  }
+  const options: RewardOption[] = [gold];
   if (run.army.length + run.pending.length < armyCap(run)) options.push({ kind: 'recruit', type: rollRecruit(rng) });
+  if (unowned.length > 0 && rng.chance(REWARD_RELIC_CHANCE)) options.push({ kind: 'relic', id: rng.pick(unowned) });
   return options;
+}
+
+/** Gain a relic: run rules update at once; a board relic also joins the battle in progress. */
+export function acquireRelic(run: RunState, id: RelicId): RunState {
+  if (run.relics.includes(id)) return run;
+  let next: RunState = { ...run, relics: [...run.relics, id] };
+  if (id === 'warChest') next = { ...next, interestCap: Math.max(next.interestCap, WAR_CHEST_INTEREST_CAP) };
+  const ability = RELIC_BY_ID[id].sideAbility;
+  if (ability && next.phase === 'battle' && next.battle) {
+    const state = next.battle.state;
+    const sideAbilities = { ...state.sideAbilities, white: [...state.sideAbilities.white, ability] };
+    next = { ...next, battle: { ...next.battle, state: { ...state, sideAbilities } } };
+  }
+  return next;
 }
 
 // ---------------------------------------------------------------------------
@@ -232,11 +298,13 @@ export function newRun(opts: { seed: string; army?: readonly PieceType[] }): Run
     pending: [],
     nextUid: army.length + 1,
     battle: null,
-    shop: { abilities: [], recruit: null, freeReroll: true },
+    shop: { abilities: [], recruit: null, relic: null, freeReroll: true },
     reward: null,
     interestCap: INTEREST_CAP,
     lastBattle: null,
     stats: { battlesWon: 0, bossesBeaten: 0, enemiesCaptured: 0, piecesLost: 0, goldEarned: 0, movesPlayed: 0 },
+    relics: [],
+    abilitiesBought: 0,
   };
   return startBattle(base);
 }
@@ -246,14 +314,30 @@ export function startBattle(run: RunState): RunState {
   const boss = isBossBattle(run);
   const seed = `${run.seed}:a${run.act}:b${run.battleIndex}:t${run.attempt}`;
   const player = run.army.map((p) => ({ type: p.type, id: pieceIdFor(p.uid), abilities: resetForBattle(p.abilities) }));
-  const generated = generateBattle({ act: run.act, boss, seed, player, gold: run.gold });
-  const { value: shop, rng } = withRng(run, (r) => rollShop(new Set(run.army.map((p) => p.type)), r));
+  const { value, rng } = withRng(run, (r) => {
+    const modifiers = boss ? [] : r.shuffle(MODIFIERS.map((m) => m.id)).slice(0, MODIFIERS_PER_BATTLE[run.act]);
+    const shop = rollShop(new Set(run.army.map((p) => p.type)), r, run.relics);
+    return { modifiers, shop };
+  });
+  const generated = generateBattle({ act: run.act, boss, seed, player, gold: run.gold, relics: run.relics, modifiers: value.modifiers });
   return {
     ...run,
     rng,
     phase: 'battle',
-    battle: { state: generated.state, act: run.act, index: run.battleIndex, boss, seed, fairness: generated.fairness, startGold: run.gold, spent: 0 },
-    shop,
+    battle: {
+      state: generated.state,
+      act: run.act,
+      index: run.battleIndex,
+      boss,
+      seed,
+      fairness: generated.fairness,
+      startGold: run.gold,
+      spent: 0,
+      modifiers: value.modifiers,
+      bossId: boss ? BOSS_BY_ACT[run.act].id : null,
+      lanternUsed: false,
+    },
+    shop: value.shop,
     reward: null,
   };
 }
@@ -300,6 +384,7 @@ export function finishBattle(run: RunState): RunResult {
   const originals: ArmyPiece[] = [];
   const spawned: ArmyPiece[] = [];
   for (const p of piecesInBoardOrder(state, 'white')) {
+    if (p.id.startsWith(TEMPORARY_PIECE_PREFIX)) continue; // Second Rank's pawn is for one battle only
     const uid = uidOf(p.id);
     if (uid !== null && run.army.some((a) => a.uid === uid)) originals.push({ uid, type: p.type, abilities: p.abilities });
     else spawned.push({ uid: nextUid++, type: p.type, abilities: p.abilities });
@@ -330,6 +415,8 @@ export function chooseReward(run: RunState, index: number): RunResult {
   let next: RunState = { ...run, phase: 'camp', reward: null };
   if (option.kind === 'gold') {
     next = { ...next, gold: run.gold + option.amount, stats: { ...run.stats, goldEarned: run.stats.goldEarned + option.amount } };
+  } else if (option.kind === 'relic') {
+    next = acquireRelic(next, option.id);
   } else {
     if (run.army.length >= armyCap(run)) return fail('Your army is full');
     next = { ...next, army: [...run.army, { uid: run.nextUid, type: option.type, abilities: [] }], nextUid: run.nextUid + 1 };
@@ -388,12 +475,11 @@ export function buyAbility(run: RunState, slot: number, target: PieceId | number
     if (!piece || piece.side !== 'white') return fail('Choose one of your pieces');
     const problem = loadoutProblem(piece.type, piece.abilities, offer.abilityId);
     if (problem) return fail(problem);
-    const price = loadoutPrice(piece.abilities, offer.abilityId);
+    const price = abilityCost(run, piece.abilities, offer.abilityId);
     if (gold < price) return fail(`You need ${price}g`);
     const granted = grantAbility(state, pieceId, offer.abilityId);
     if (!granted.ok) return fail(granted.reason);
-    const res = chargeInBattle({ ...run, shop }, granted.state, price, granted.events);
-    return res;
+    return chargeInBattle({ ...run, shop, abilitiesBought: run.abilitiesBought + 1 }, granted.state, price, granted.events);
   }
 
   const uid = typeof target === 'number' ? target : uidOf(target);
@@ -401,11 +487,11 @@ export function buyAbility(run: RunState, slot: number, target: PieceId | number
   if (!piece) return fail('Choose one of your pieces');
   const problem = loadoutProblem(piece.type, piece.abilities, offer.abilityId);
   if (problem) return fail(problem);
-  const price = loadoutPrice(piece.abilities, offer.abilityId);
+  const price = abilityCost(run, piece.abilities, offer.abilityId);
   if (gold < price) return fail(`You need ${price}g`);
   const { abilities } = withAbility(piece.abilities, offer.abilityId);
   const army = run.army.map((p) => (p.uid === piece.uid ? { ...p, abilities } : p));
-  return { ok: true, run: { ...run, shop, army, gold: gold - price }, events: [] };
+  return { ok: true, run: { ...run, shop, army, gold: gold - price, abilitiesBought: run.abilitiesBought + 1 }, events: [] };
 }
 
 export function buyRecruit(run: RunState): RunResult {
@@ -426,13 +512,57 @@ export function buyRecruit(run: RunState): RunResult {
 /** New stock. The first reroll each battle is free; browsing and rerolling never cost the turn. */
 export function rerollShop(run: RunState): RunResult {
   if (run.phase !== 'battle' && run.phase !== 'camp') return fail('The shop is closed');
-  const cost = run.shop.freeReroll ? 0 : REROLL_COST;
+  const cost = rerollCost(run);
   const gold = runGold(run);
   if (gold < cost) return fail(`Rerolling costs ${cost}g`);
-  const { value: shop, rng } = withRng(run, (r) => rollShop(armyTypes(run), r));
+  // A stocked relic stays: the 10% roll happens once per battle.
+  const { value: shop, rng } = withRng(run, (r) => rollShop(armyTypes(run), r, run.relics, run.shop.relic));
   const charged = setGold({ ...run, rng, shop: { ...shop, freeReroll: false } }, gold - cost);
   if (run.phase === 'battle' && charged.battle) charged.battle = { ...charged.battle, spent: charged.battle.spent + cost };
   return { ok: true, run: charged, events: [] };
+}
+
+/** What rerolling costs right now (free once per battle; Reroll Token makes later ones cheaper). */
+export function rerollCost(run: RunState): number {
+  if (run.shop.freeReroll) return 0;
+  return run.relics.includes('rerollToken') ? REROLL_TOKEN_COST : REROLL_COST;
+}
+
+/** True if the next ability bought is free thanks to Fast Learner. */
+export function nextAbilityFree(run: Pick<RunState, 'relics' | 'abilitiesBought'>): boolean {
+  return run.relics.includes('fastLearner') && (run.abilitiesBought + 1) % FAST_LEARNER_EVERY === 0;
+}
+
+/** Price of an ability for a piece with these abilities, after Thrifty and Fast Learner. */
+export function abilityCost(run: Pick<RunState, 'relics' | 'abilitiesBought'>, abilities: readonly AbilityInstance[], abilityId: AbilityId): number {
+  return nextAbilityFree(run) ? 0 : loadoutPrice(abilities, abilityId);
+}
+
+/** Buy the shop's relic, if one is stocked. Mid-battle this ends the turn, like any purchase. */
+export function buyRelic(run: RunState): RunResult {
+  const blocker = buyBlocker(run);
+  if (blocker) return fail(blocker);
+  const offer = run.shop.relic;
+  if (!offer || offer.sold) return fail('No relic for sale');
+  if (run.relics.includes(offer.id)) return fail('You already have that relic');
+  const gold = runGold(run);
+  if (gold < SHOP_RELIC_PRICE) return fail(`You need ${SHOP_RELIC_PRICE}g`);
+  const base = acquireRelic({ ...run, shop: { ...run.shop, relic: { ...offer, sold: true } } }, offer.id);
+  if (run.phase === 'battle') return chargeInBattle(base, base.battle!.state, SHOP_RELIC_PRICE, []);
+  return { ok: true, run: { ...base, gold: gold - SHOP_RELIC_PRICE }, events: [] };
+}
+
+/**
+ * Fog Lantern: mark it used for this battle. The battle UI then asks the AI what it would play if
+ * it were its turn now and shows that move. Only on your own turn.
+ */
+export function lightLantern(run: RunState): RunResult {
+  if (!run.relics.includes('fogLantern')) return fail("You don't have the Fog Lantern");
+  if (run.phase !== 'battle' || !run.battle) return fail('Only during a battle');
+  if (run.battle.lanternUsed) return fail('Already used this battle');
+  const s = run.battle.state;
+  if (s.status.kind !== 'ongoing' || s.turn !== 'white') return fail('Use it on your turn');
+  return { ok: true, run: { ...run, battle: { ...run.battle, lanternUsed: true } }, events: [] };
 }
 
 /** Sell an ability for half its price. Selling doesn't cost the turn. */
@@ -463,4 +593,26 @@ export function isRunState(value: unknown): value is RunState {
   if (!value || typeof value !== 'object') return false;
   const v = value as Partial<RunState>;
   return v.version === RUN_VERSION && typeof v.seed === 'string' && Array.isArray(v.army) && typeof v.phase === 'string';
+}
+
+/**
+ * Bring an older save up to date (or return null if it can't be read). Version 1 saves (Phase 5)
+ * predate relics, modifiers and side-wide abilities.
+ */
+export function migrateRun(value: unknown): RunState | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown> & { version?: number };
+  if (v.version === RUN_VERSION) return isRunState(v) ? v : null;
+  if (v.version !== 1 || typeof v.seed !== 'string' || !Array.isArray(v.army)) return null;
+  const old = v as unknown as Omit<RunState, 'version' | 'relics' | 'abilitiesBought'> & { shop: Omit<ShopState, 'relic'> };
+  const battle = old.battle
+    ? {
+        ...old.battle,
+        modifiers: [],
+        bossId: old.battle.boss ? BOSS_BY_ACT[old.battle.act].id : null,
+        lanternUsed: false,
+        state: { ...old.battle.state, sideAbilities: old.battle.state.sideAbilities ?? { white: [], black: [] } },
+      }
+    : null;
+  return { ...old, version: RUN_VERSION, relics: [], abilitiesBought: 0, shop: { ...old.shop, relic: null }, battle };
 }

@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { RARITIES } from '../../content';
+import { BOSS_BY_ID, MODIFIER_BY_ID, RARITIES, RELIC_BY_ID, type RelicId } from '../../content';
 import { getAbility, type GameEvent, type PieceType } from '../../engine';
 import {
+  abilityCost,
   armyCap,
   buyAbility,
   buyBlocker,
   buyRecruit,
+  buyRelic,
+  rerollCost,
+  lightLantern,
   chooseReward,
   continueRun,
   finishBattle,
@@ -23,6 +27,29 @@ import { clearRun, saveRun } from '../save';
 import { ShopPanel } from './ShopPanel';
 
 const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
+
+/** The run's relics as chips; tapping one shows what it does. */
+function RelicBar({ relics }: { relics: readonly RelicId[] }) {
+  if (relics.length === 0) return null;
+  return (
+    <details className="relics">
+      <summary className="chips" aria-label="Your relics">
+        {relics.map((id) => (
+          <span key={id} className="chip relic">
+            {RELIC_BY_ID[id].name}
+          </span>
+        ))}
+      </summary>
+      <ul className="info-list">
+        {relics.map((id) => (
+          <li key={id}>
+            <strong>{RELIC_BY_ID[id].name}:</strong> {RELIC_BY_ID[id].description}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 /** The in-battle shop starts open beside the board on wide screens, collapsed under it on phones. */
 const shopOpenByDefault = (() => {
@@ -111,7 +138,9 @@ function RunBattle({
   setMessage(m: string): void;
 }) {
   const battle = run.battle!;
-  const source = { state: battle.state, act: battle.act, boss: battle.boss };
+  const source = { state: battle.state, act: battle.act, boss: battle.boss, fog: battle.modifiers.includes('fogOfWar') };
+  const boss = battle.bossId ? BOSS_BY_ID[battle.bossId] : null;
+  const [lanternBusy, setLanternBusy] = useState(false);
 
   /** A shop action during the battle: sync the board's latest state into the run first. */
   const shopAction = (b: BattleController, perform: (r: RunState) => RunResult, toast?: string) => {
@@ -137,7 +166,11 @@ function RunBattle({
       title={
         <>
           {stageLabel(run)}
-          {battle.boss && <span className="boss-tag">Boss</span>}
+          {boss && (
+            <span className="boss-tag" style={{ background: boss.tint }}>
+              {boss.name}
+            </span>
+          )}
         </>
       }
       footnote={<>Run seed {run.seed} · army {run.army.length + run.pending.length}/{armyCap(run)}</>}
@@ -157,9 +190,58 @@ function RunBattle({
       )}
       renderExtra={(b) => {
         const live = updateBattle(run, b.game);
+        const header = (
+          <>
+            {boss && (
+              <div className="boss-banner" style={{ borderLeftColor: boss.tint }}>
+                <strong>{boss.name}</strong>
+                <p>{boss.twist}</p>
+              </div>
+            )}
+            {battle.modifiers.length > 0 && (
+              <details className="modifiers">
+                <summary className="chips" aria-label="Enemy modifiers">
+                  {battle.modifiers.map((id) => (
+                    <span key={id} className="chip modifier">
+                      {MODIFIER_BY_ID[id].name}
+                    </span>
+                  ))}
+                </summary>
+                <ul className="info-list">
+                  {battle.modifiers.map((id) => (
+                    <li key={id}>
+                      <strong>{MODIFIER_BY_ID[id].name}:</strong> {MODIFIER_BY_ID[id].description}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <RelicBar relics={run.relics} />
+            {run.relics.includes('fogLantern') && (
+              <button
+                type="button"
+                disabled={battle.lanternUsed || b.phase !== 'player' || lanternBusy}
+                onClick={() => {
+                  const res = lightLantern(updateBattle(runRef.current, b.game));
+                  if (!res.ok) return setMessage(res.reason);
+                  setRun(res.run);
+                  setLanternBusy(true);
+                  void b.revealPlan().then((shown) => {
+                    setLanternBusy(false);
+                    b.addToast(shown ? 'Fog Lantern: the enemy plans the marked move' : 'The enemy has no plan', 'var(--gold)');
+                  });
+                }}
+              >
+                {battle.lanternUsed ? 'Fog Lantern used' : "Fog Lantern: reveal the enemy's plan"}
+              </button>
+            )}
+          </>
+        );
         const piece = b.selected ? b.game.pieces[b.selected] : undefined;
         const blocker = b.phase !== 'player' ? (b.phase === 'over' ? 'The battle is over' : 'Wait for your turn') : buyBlocker(live);
         return (
+          <>
+          {header}
           <details className="shop-wrap" open={shopOpenByDefault}>
             <summary>Shop · {b.game.gold.white}g</summary>
             <ShopPanel
@@ -179,8 +261,12 @@ function RunBattle({
               onRecruit={() => shopAction(b, (r) => buyRecruit(r), 'Recruit joins next battle')}
               onReroll={() => shopAction(b, (r) => rerollShop(r))}
               onSell={(abilityId) => shopAction(b, (r) => sellAbility(r, b.selected ?? '', abilityId), `Sold ${getAbility(abilityId).name}`)}
+              onBuyRelic={() => shopAction(b, (r) => buyRelic(r), run.shop.relic ? `Relic: ${RELIC_BY_ID[run.shop.relic.id].name}` : undefined)}
+              rerollCost={rerollCost(run)}
+              priceFor={(abilities, id) => abilityCost(run, abilities, id)}
             />
           </details>
+          </>
         );
       }}
     />
@@ -225,6 +311,11 @@ function RewardScreen({ run, onChoose, message }: { run: RunState; onChoose(i: n
                 <strong>+{r.amount} gold</strong>
                 <span className="muted small">You have {run.gold}g</span>
               </>
+            ) : r.kind === 'relic' ? (
+              <>
+                <strong>Relic: {RELIC_BY_ID[r.id].name}</strong>
+                <span className="muted small">{RELIC_BY_ID[r.id].description}</span>
+              </>
             ) : (
               <>
                 <strong>Free recruit: {PIECE_LABEL[r.type]}</strong>
@@ -234,7 +325,7 @@ function RewardScreen({ run, onChoose, message }: { run: RunState; onChoose(i: n
           </button>
         ))}
       </div>
-      <p className="muted small">Relics join the rewards in a later update.</p>
+      <RelicBar relics={run.relics} />
       {message && <p className="shop-blocker">{message}</p>}
     </main>
   );
@@ -255,6 +346,8 @@ function CampScreen({ run, act, message, onExit }: { run: RunState; act(res: Run
           {run.gold}g
         </div>
       </header>
+
+      <RelicBar relics={run.relics} />
 
       {run.lastBattle?.outcome === 'draw' && (
         <p className="shop-blocker">The battle ended in a draw. The enemy regroups: you'll refight it on a new field.</p>
@@ -304,6 +397,9 @@ function CampScreen({ run, act, message, onExit }: { run: RunState; act(res: Run
         onRecruit={() => act(buyRecruit(run))}
         onReroll={() => act(rerollShop(run))}
         onSell={(abilityId) => target && act(sellAbility(run, target.uid, abilityId))}
+        onBuyRelic={() => act(buyRelic(run))}
+        rerollCost={rerollCost(run)}
+        priceFor={(abilities, id) => abilityCost(run, abilities, id)}
       />
 
       <div className="row wrap camp-actions">

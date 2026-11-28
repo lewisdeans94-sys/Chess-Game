@@ -3,6 +3,7 @@ import { RARITIES } from '../../content';
 import { getAbility, isReady, squareName, type AbilityInstance, type GameState, type PieceType } from '../../engine';
 import { Board } from './Board';
 import { statusText } from './describe';
+import { visibleSquares } from './fog';
 import { useBattle, type BattleSource } from './useBattle';
 import type { AnimationSpeed } from './view';
 
@@ -82,7 +83,16 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
     window.scrollTo(0, 0);
   }, []);
 
-  const infoPiece = infoSquare !== null ? b.game.pieces[b.game.squares[infoSquare] ?? ''] : undefined;
+  // Fog of War hides enemies far from your pieces (but never once the battle is over).
+  const fogged = (() => {
+    if (!b.fog || b.phase === 'over') return undefined;
+    const seen = visibleSquares(b.game, b.view);
+    const hidden = new Set<number>();
+    for (let sq = 0; sq < b.game.width * b.game.height; sq++) if (!seen.has(sq)) hidden.add(sq);
+    return hidden;
+  })();
+  const infoPieceRaw = infoSquare !== null ? b.game.pieces[b.game.squares[infoSquare] ?? ''] : undefined;
+  const infoPiece = infoPieceRaw && !(infoPieceRaw.side === 'black' && fogged?.has(infoPieceRaw.square)) ? infoPieceRaw : undefined;
   const selectedPiece = b.selected ? b.game.pieces[b.selected] : undefined;
   const q = b.question;
 
@@ -102,6 +112,8 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
             highlights={b.highlights}
             lastMove={b.lastMove}
             effects={b.effects}
+            {...(fogged ? { fogged } : {})}
+            plan={b.plan}
             onTap={(sq) => {
               setInfoSquare(null);
               b.tap(sq);

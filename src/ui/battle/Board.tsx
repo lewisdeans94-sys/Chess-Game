@@ -25,9 +25,13 @@ export interface BoardProps {
   effects: Effect[];
   onTap(sq: Square): void;
   onInfo(sq: Square): void;
+  /** Fog of War: squares whose enemy pieces the player can't see. */
+  fogged?: Set<Square>;
+  /** Fog Lantern: the enemy's planned move. */
+  plan?: { from: Square; to: Square } | null;
 }
 
-export function Board({ game, view, selected, highlights, lastMove, effects, onTap, onInfo }: BoardProps) {
+export function Board({ game, view, selected, highlights, lastMove, effects, onTap, onInfo, fogged, plan }: BoardProps) {
   const { width: w, height: h } = game;
   const svgRef = useRef<SVGSVGElement>(null);
   const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean; sq: Square | null }>({ timer: null, fired: false, sq: null });
@@ -74,7 +78,9 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
     const blocked = game.terrain[sq] === 'blocked';
     const hazard = game.terrain[sq] === 'hazard';
     const occupantId = game.squares[sq];
-    const occupant = occupantId ? game.pieces[occupantId] : undefined;
+    const inFog = fogged?.has(sq) ?? false;
+    const rawOccupant = occupantId ? game.pieces[occupantId] : undefined;
+    const occupant = rawOccupant && !(inFog && rawOccupant.side === 'black') ? rawOccupant : undefined;
     const label = `${'abcdefghijklmnopqrstuvwxyz'[sq % w]}${Math.floor(sq / w) + 1}${occupant ? `, ${occupant.side === 'white' ? 'your' : 'enemy'} ${occupant.type}` : ''}${blocked ? ', blocked' : hazard ? ', hazard' : ''}`;
     squares.push(
       <g key={sq} aria-label={label} role="gridcell">
@@ -89,11 +95,13 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
           </>
         )}
         {lastMove && (lastMove.from === sq || lastMove.to === sq) && <rect x={x} y={y} width={1} height={1} className="sq-last" />}
+        {inFog && <rect x={x} y={y} width={1} height={1} className="sq-fog" />}
+        {plan && (plan.from === sq || plan.to === sq) && <rect x={x + 0.04} y={y + 0.04} width={0.92} height={0.92} rx={0.1} className="sq-plan" />}
         {highlights.check.has(sq) && <rect x={x} y={y} width={1} height={1} className="sq-check" />}
         {selected && view[selected]?.square === sq && <rect x={x} y={y} width={1} height={1} className="sq-selected" />}
         {highlights.ask.has(sq) && <rect x={x + 0.06} y={y + 0.06} width={0.88} height={0.88} rx={0.12} className="sq-ask" />}
         {highlights.dest.has(sq) &&
-          (highlights.capture.has(sq) ? (
+          (highlights.capture.has(sq) && !inFog ? (
             <circle cx={x + 0.5} cy={y + 0.5} r={0.42} className={highlights.viaAbility.has(sq) ? 'sq-capture sq-via-ability' : 'sq-capture'} />
           ) : highlights.viaAbility.has(sq) ? (
             <circle cx={x + 0.5} cy={y + 0.5} r={0.16} className="sq-dest sq-via-ability" />
@@ -109,6 +117,7 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
   for (let y = 0; y < h; y++) coords.push(<text key={`r${y}`} x={0.05} y={y + 0.2} className="coord">{h - y}</text>);
 
   const pieces = Object.values(view)
+    .filter((p) => !(p.side === 'black' && fogged?.has(p.square)))
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((p) => <PieceGlyph key={p.id} piece={p} at={pos(p.square)} />);
 
