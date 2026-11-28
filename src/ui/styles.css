@@ -799,3 +799,46 @@ button:disabled {
   color: var(--spawn);
   font-weight: 800;
 }
+
+/* ---------- Phase 7: meta-progression ---------- */
+.embers {
+  color: var(--accent);
+  font-weight: 700;
+  margin: 0;
+}
+.option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+}
+.option {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  align-content: start;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 2px solid var(--panel-2);
+}
+.option.on {
+  border-color: var(--accent);
+  background: var(--panel-2);
+}
+.option.locked {
+  opacity: 0.6;
+}
+.option .lock {
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+.card.owned {
+  opacity: 0.7;
+}
+.embers-card h2 {
+  color: var(--accent);
+}
+.setup section,
+.unlocks section {
+  display: grid;
+  gap: 8px;
+}

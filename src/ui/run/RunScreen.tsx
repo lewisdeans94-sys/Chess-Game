@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { BOSS_BY_ID, MODIFIER_BY_ID, RARITIES, RELIC_BY_ID, type RelicId } from '../../content';
+import { BOSS_BY_ID, difficultyFor, DIFFICULTY_TIERS, MODIFIER_BY_ID, RARITIES, RELIC_BY_ID, tieredDifficulty, type RelicId } from '../../content';
+import type { AwardResult } from '../../meta/profile';
 import { getAbility, type GameEvent, type PieceType } from '../../engine';
 import {
   abilityCost,
@@ -25,6 +26,7 @@ import {
 import { BattleScreen, type BattleController, type Settings } from '../battle/BattleScreen';
 import { clearRun, saveRun } from '../save';
 import { ShopPanel } from './ShopPanel';
+import { embersText } from '../meta/format';
 
 const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
 
@@ -66,10 +68,12 @@ export interface RunScreenProps {
   onSettings(s: Settings): void;
   onExit(): void;
   onNewRun(): void;
+  /** Bank a finished run's Embers in the profile (idempotent). */
+  onRunEnded(run: RunState): AwardResult;
 }
 
 /** Owns the run state, saves it after every change, and shows the screen for the current phase. */
-export function RunScreen({ initial, settings, onSettings, onExit, onNewRun }: RunScreenProps) {
+export function RunScreen({ initial, settings, onSettings, onExit, onNewRun, onRunEnded }: RunScreenProps) {
   const [run, setRunState] = useState(initial);
   const runRef = useRef(run);
   const [message, setMessage] = useState('');
@@ -114,7 +118,7 @@ export function RunScreen({ initial, settings, onSettings, onExit, onNewRun }: R
       return <CampScreen run={run} act={act} message={message} onExit={onExit} />;
     case 'won':
     case 'lost':
-      return <RunSummary run={run} onNewRun={onNewRun} onExit={onExit} />;
+      return <RunSummary run={run} onNewRun={onNewRun} onExit={onExit} onRunEnded={onRunEnded} />;
   }
 }
 
@@ -138,7 +142,14 @@ function RunBattle({
   setMessage(m: string): void;
 }) {
   const battle = run.battle!;
-  const source = { state: battle.state, act: battle.act, boss: battle.boss, fog: battle.modifiers.includes('fogOfWar') };
+  const tier = DIFFICULTY_TIERS[run.tier] ?? DIFFICULTY_TIERS[0]!;
+  const source = {
+    state: battle.state,
+    act: battle.act,
+    boss: battle.boss,
+    fog: battle.modifiers.includes('fogOfWar'),
+    difficulty: tieredDifficulty(difficultyFor(battle.act, battle.boss), tier),
+  };
   const boss = battle.bossId ? BOSS_BY_ID[battle.bossId] : null;
   const [lanternBusy, setLanternBusy] = useState(false);
 
@@ -173,7 +184,11 @@ function RunBattle({
           )}
         </>
       }
-      footnote={<>Run seed {run.seed} · army {run.army.length + run.pending.length}/{armyCap(run)}</>}
+      footnote={
+        <>
+          {tier.name} · run seed {run.seed} · army {run.army.length + run.pending.length}/{armyCap(run)}
+        </>
+      }
       onStateChange={(state) => setRun(updateBattle(runRef.current, state))}
       renderOver={(b) => (
         <button
@@ -414,8 +429,11 @@ function CampScreen({ run, act, message, onExit }: { run: RunState; act(res: Run
   );
 }
 
-function RunSummary({ run, onNewRun, onExit }: { run: RunState; onNewRun(): void; onExit(): void }) {
+function RunSummary({ run, onNewRun, onExit, onRunEnded }: { run: RunState; onNewRun(): void; onExit(): void; onRunEnded(run: RunState): AwardResult }) {
   const s = run.stats;
+  // Bank the Embers once when the summary first shows (awardRun ignores repeats by run id).
+  const [award] = useState(() => onRunEnded(run));
+  const e = run.embers;
   return (
     <main className="screen">
       {run.lastBattle && run.phase === 'lost' && <BattleSummaryCard summary={run.lastBattle} />}
@@ -441,7 +459,34 @@ function RunSummary({ run, onNewRun, onExit }: { run: RunState; onNewRun(): void
           Final gold <span>{runGold(run)}g</span>
         </li>
       </ul>
-      <p className="muted small">Embers (meta currency) arrive with meta-progression in a later update.</p>
+      {e && (
+        <div className="summary-card embers-card">
+          <h2>+{embersText(e.total)}</h2>
+          <ul className="gold-lines">
+            <li>
+              Battles won <span>{e.battles}</span>
+            </li>
+            <li>
+              Bosses beaten <span>{e.bosses}</span>
+            </li>
+            <li>
+              Captures <span>{e.captures}</span>
+            </li>
+            {e.victory > 0 && (
+              <li>
+                Victory <span>{e.victory}</span>
+              </li>
+            )}
+            {e.multiplier > 1 && (
+              <li>
+                {DIFFICULTY_TIERS[run.tier]?.name} bonus <span>×{e.multiplier}</span>
+              </li>
+            )}
+          </ul>
+          {award.alreadyAwarded && <p className="muted small">Already added to your Embers.</p>}
+          {award.tierUnlocked !== null && <p className="shop-blocker">New difficulty unlocked: {DIFFICULTY_TIERS[award.tierUnlocked]?.name}!</p>}
+        </div>
+      )}
       <div className="row wrap">
         <button type="button" className="primary" onClick={onNewRun}>
           New run

@@ -244,3 +244,27 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
 ### Saves
 - Run saves are now version 2. Version 1 saves (Phase 5) are migrated on load: no relics, no modifiers in the battle in
   progress, and no side-wide abilities.
+
+## Phase 7: meta-progression
+
+- **Embers** are earned at the end of every run, win or lose: 2 per battle won, 5 per boss beaten, 1 per 3 enemies
+  captured, 10 for winning the run, times the tier's multiplier (rounded down), and at least 1. A full win on the base
+  tier is worth about 60. Each run has a unique id, so its Embers are banked exactly once even if the summary is
+  reopened or the app reloads.
+- **Ability pool:** a new profile can find 24 of the 36 abilities in the shop: all 12 Commons, 7 Uncommons (all but
+  Phase Knight, Ricochet and Battering Ram), 3 Rares (Martyr, Double Strike, Fortify) and 2 Epics (Amazon, Golden Touch).
+  No Legendaries at first. The other 12 unlock for 15 (Uncommon), 25 (Rare), 40 (Epic) or 60 (Legendary) Embers. A run
+  keeps the pool it started with; enemies aren't limited by your pool.
+- **Starting relics:** any relic can be unlocked as a starting option for 30 Embers; choose at most one per run.
+- **Starting armies:** Standard (free), Cavalry (2 knights, no bishop) and Phalanx (6 pawns, no rook) for 40 Embers each.
+  The Phalanx has 9 pieces, which fits Act 1's 2×5 home squares but leaves only 1 slot under Act 1's army cap of 8. It's
+  one over the cap, and the cap only limits new pieces, so the trade-off is fewer recruits early.
+- **Difficulty tiers** unlock by winning a run on your highest unlocked tier (no Ember cost):
+  - Squire: the base game.
+  - Knight: half the blunders, +1 modifier per battle, ×1.25 Embers.
+  - Champion: +1 search depth, a quarter of the blunders, +1 modifier, +1 enemy piece, ×1.5 Embers.
+  - Grandmaster: +1 depth, no blunders, +2 modifiers, +1 enemy piece, ×2 Embers.
+  - Extra modifiers apply to Act 1 battles too, but never to bosses. The 1 s time limit still caps the search on slow devices.
+- **No raw power:** unlocks only add options (abilities in the pool, a starting relic choice, army shapes).
+- **Saves:** the profile is saved separately from the run. Run saves are now version 3 (with run id, tier, army,
+  starting relic and pool), migrating versions 1 and 2: those runs get the full 36-ability pool and tier 0.

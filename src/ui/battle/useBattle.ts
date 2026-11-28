@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createAiClient, searchOptionsFor, type AiClient } from '../../ai';
-import { difficultyFor, RARITIES, type Act } from '../../content';
+import { difficultyFor, RARITIES, type Act, type AiDifficulty } from '../../content';
 import { getAbility, isInCheck, kingsOf, legalMoves, makeMove, type GameEvent, type GameState, type Move, type PieceId, type Square } from '../../engine';
 import { answer, groupMoves, nextQuestion, type Answer, type Question } from './choices';
 import { describeEvent } from './describe';
@@ -22,6 +22,8 @@ export interface BattleSource {
   boss: boolean;
   /** Fog of War: hide enemy pieces far from the player's (display only). */
   fog?: boolean;
+  /** AI strength override (difficulty tiers); defaults to the act's preset. */
+  difficulty?: AiDifficulty;
 }
 
 export interface BattleHooks {
@@ -61,7 +63,7 @@ function sameMove(a: Move, b: Move): boolean {
 }
 
 export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: BattleHooks = {}) {
-  const [config, setConfig] = useState({ act: initial.act, boss: initial.boss });
+  const [config, setConfig] = useState({ act: initial.act, boss: initial.boss, difficulty: initial.difficulty ?? difficultyFor(initial.act, initial.boss) });
   const [game, setGame] = useState<GameState>(initial.state);
   const [view, setView] = useState<View>(() => viewFromState(game));
   const [phase, setPhase] = useState<Phase>('player');
@@ -253,9 +255,9 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
     const client = clientRef.current;
     if (!client) return;
     const started = Date.now();
-    const { act, boss } = configRef.current;
+    const { difficulty } = configRef.current;
     try {
-      const result = await client.chooseMove(state, searchOptionsFor(state, difficultyFor(act, boss)));
+      const result = await client.chooseMove(state, searchOptionsFor(state, difficulty));
       const elapsed = Date.now() - started;
       if (elapsed < AI_MIN_THINK_MS && speedRef.current !== 'instant') await new Promise((r) => setTimeout(r, AI_MIN_THINK_MS - elapsed));
       if (run !== runRef.current) return;
@@ -280,8 +282,7 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
     const s = gameRef.current;
     if (!client || s.status.kind !== 'ongoing') return false;
     const asEnemy: GameState = { ...s, turn: 'black', decree: null, turnStart: null, enPassant: null };
-    const { act, boss } = configRef.current;
-    const options = { ...searchOptionsFor(asEnemy, difficultyFor(act, boss)), blunderChance: 0 };
+    const options = { ...searchOptionsFor(asEnemy, configRef.current.difficulty), blunderChance: 0 };
     try {
       const result = await client.chooseMove(asEnemy, options);
       if (!result.move) return false;
@@ -393,7 +394,7 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
     runRef.current++;
     skipRef.current = { skipping: false, wake: null };
     const state = next.state;
-    setConfig({ act: next.act, boss: next.boss });
+    setConfig({ act: next.act, boss: next.boss, difficulty: next.difficulty ?? difficultyFor(next.act, next.boss) });
     gameRef.current = state;
     setGame(state);
     const v = viewFromState(state);

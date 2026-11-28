@@ -35,6 +35,7 @@ src/
   ai/        minimax + evaluation, runs in a Web Worker, uses engine/ + content/
   content/   data: abilities, side-wide abilities, relics, modifiers, bosses, rarities, economy, armies, difficulty
   run/       run flow (pure): battle generation, the run state machine (acts, shop, rewards, interest), quick skirmish
+  meta/      meta-progression (pure): the profile (Embers, unlocks, difficulty tiers), run setup
   ui/        React: menu, battle screen, SVG board, animation queue
   theme/     palettes, backgrounds, piece SVGs per act                             (Phase 8)
 docs/
@@ -65,6 +66,7 @@ docs/
 | `abilities.ts` | All 36 abilities as `AbilityDef`s (data + hooks). These are the shop pool. |
 | `sideAbilities.ts` | Side-wide abilities behind board relics, enemy modifiers and boss powers (never sold in the shop). |
 | `relics.ts`, `modifiers.ts`, `bosses.ts` | The 12 relics, 7 enemy modifiers and 3 bosses as data, plus their tuning constants. |
+| `meta.ts` | Meta-progression data: starting ability pool (24), unlock costs, starting armies, difficulty tiers, Ember formula. |
 | `rarities.ts` | Rarity table: count, shop odds, price, glow colour. |
 | `economy.ts` | Capture gold, battle-win gold, refund fraction. |
 | `index.ts` | Registers abilities with the engine on import; `withContentRules(setup)` applies content defaults. |
@@ -89,7 +91,9 @@ docs/
 | `run/battle.ts` | `generateBattle(spec)`: act-sized board, player army (ids `p<uid>`), enemy army, mirrored blocked/hazard squares, tiered fairness incl. no mate in one. |
 | `run/run.ts` | The run as pure functions on plain-JSON `RunState`: `newRun`, `finishBattle`, `chooseReward`, `continueRun`, shop (`buyAbility`, `buyRecruit`, `rerollShop`, `sellAbility`, `buyBlocker`), `updateBattle`. |
 | `run/skirmish.ts` | Quick-play battle (`createSkirmish`) built on `generateBattle`. |
-| `ui/save.ts` | Auto-save of the run: IndexedDB, localStorage fallback, silent if storage is unavailable. |
+| `meta/profile.ts` | Profile as pure functions: `awardRun` (once per run id), unlocks, `setupProblem`, `runOptions` for `newRun`. |
+| `ui/save.ts` | Auto-save of the run and the profile: IndexedDB, localStorage fallback, silent if storage is unavailable. |
+| `ui/meta/RunSetup.tsx`, `Unlocks.tsx` | Run setup (army, starting relic, tier) and the Ember unlock screen. |
 | `ui/run/RunScreen.tsx`, `ShopPanel.tsx` | Run screens by phase (battle with shop, reward, camp, end-of-run summary) and the shared shop. |
 | `content/armies.ts` | Board size per act, enemy army sizes and piece odds, default starting army, army caps. |
 | `ui/App.tsx` | Menu (continue/new run, quick skirmish, seed), settings persistence, quick-play wrapper. |
@@ -105,7 +109,7 @@ docs/
 
 - **Engine purity.** `src/engine` never imports DOM, React, `ui/`, `run/` or browser APIs.
   `tsconfig.engine.json` compiles it with no DOM lib, so violations fail `npm run typecheck`.
-  `src/ai` (except `worker.ts`/`client.ts`) and `src/content` follow the same rule and are in the same guard.
+  `src/ai` (except `worker.ts`/`client.ts`), `src/content`, `src/run` and `src/meta` follow the same rule and are in the same guard.
 - **State is plain data.** No classes, Maps, Sets, Dates or functions in game state. `JSON.parse(JSON.stringify(state))`
   must give an equal, fully playable state (there is a test for this).
 - **Immutability.** Engine functions never mutate their inputs; they return new state.
@@ -140,18 +144,18 @@ Each phase ends with something playable and tested before the next begins.
 4. **Playable battle (placeholder art)** (done): tap-to-move UI on desktop and mobile, one random skirmish vs the AI, simple animation queue.
 5. **Run loop** (done): acts, battle generation (layouts, blocked/hazard squares), gold, interest, shop, recruitment, rewards, auto-save.
 6. **Content** (done): relics, enemy modifiers, the three bosses.
-7. **Meta-progression:** Embers, unlocks, starting armies, difficulty tiers.
+7. **Meta-progression** (done): Embers, unlocks, starting armies, difficulty tiers.
 8. **Art and feel:** themes per act, lighting, glow badges, ambient motion, full animation set, sound.
 9. **Packaging:** PWA polish, then Tauri and Capacitor builds.
 10. **Later:** online multiplayer using the engine as server authority.
 
-## Notes for Phase 7 (meta-progression)
+## Notes for Phase 8 (art and feel)
 
-- Embers are earned at the end of every run from `RunState.stats` (battles won, bosses beaten, enemies captured). Store
-  a separate profile (unlocks, Embers, difficulty tiers) next to the run save in `ui/save.ts`; keep its logic pure in a
-  new `src/meta` (or `run/meta.ts`).
-- Unlockable ability pool: `rollShop` reads `ABILITIES` directly. Pass the unlocked pool in (about 24 of 36 at the start).
-- Starting relics: `newRun` could take `relics`; `acquireRelic` already handles War Chest's cap.
-- Alternative starting armies ("Cavalry", "Phalanx") plug into `newRun({ army })`.
-- Difficulty tiers: scale `difficultyFor` (depth, blunder) and modifier counts.
-- Saves are versioned (`RUN_VERSION`, `migrateRun`): bump the version and migrate when `RunState` changes.
+- Everything visual is placeholder: Unicode glyph pieces, flat CSS colours in `ui/styles.css`, effects as SVG shapes.
+  The design wants per-act themes (autumn dusk, twilight, night), boss tints (already in `BOSSES[].tint`), lighting,
+  glowing rarity badges, ambient motion and a full per-ability animation set. Put theme data in `src/theme/` so the
+  look can change without touching game logic.
+- The animation queue (`ui/battle/useBattle.ts` + `view.ts`) already plays one engine event at a time with durations
+  per event type. Per-ability animations can key off `abilityTriggered.abilityId` and the `ability` field on `moved`.
+- Respect the existing settings: speed (1×/2×/Instant), reduced motion (fades only), tap to skip.
+- Sound: none yet. Add it with a mute setting saved like the others.

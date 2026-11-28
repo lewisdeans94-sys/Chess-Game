@@ -1,3 +1,4 @@
+import { migrateProfile, newProfile, type ProfileState } from '../meta/profile';
 import { migrateRun, type RunState } from '../run/run';
 
 /**
@@ -92,4 +93,45 @@ export function clearRun(): Promise<void> {
     }
   });
   return chain.then(() => undefined);
+}
+
+// ---------------------------------------------------------------------------
+// Profile (Embers and unlocks): same storage, its own key.
+// ---------------------------------------------------------------------------
+
+const PROFILE_KEY = 'profile';
+const LS_PROFILE_KEY = 'roguelike-chess:profile';
+
+export function saveProfile(profile: ProfileState): Promise<void> {
+  const json = JSON.stringify(profile);
+  chain = chain.then(async () => {
+    const ok = await idb('readwrite', (s) => s.put(json, PROFILE_KEY));
+    if (ok === undefined) {
+      try {
+        localStorage.setItem(LS_PROFILE_KEY, json);
+      } catch {
+        // No storage: progress lasts for this session only.
+      }
+    }
+  });
+  return chain.then(() => undefined);
+}
+
+/** The saved profile, or a fresh one. */
+export async function loadProfile(): Promise<ProfileState> {
+  await chain;
+  let raw = await idb<string>('readonly', (s) => s.get(PROFILE_KEY) as IDBRequest<string>);
+  if (raw === undefined) {
+    try {
+      raw = localStorage.getItem(LS_PROFILE_KEY) ?? undefined;
+    } catch {
+      raw = undefined;
+    }
+  }
+  if (!raw) return newProfile();
+  try {
+    return migrateProfile(JSON.parse(raw)) ?? newProfile();
+  } catch {
+    return newProfile();
+  }
 }

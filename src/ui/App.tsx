@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import '../content';
 import type { Act } from '../content';
+import { awardRun, newProfile, rememberSetup, runOptions, type AwardResult, type ProfileState, type RunSetup as RunSetupChoice } from '../meta/profile';
 import { newRun, stageLabel, type RunState } from '../run/run';
 import { createSkirmish } from '../run/skirmish';
 import { BattleScreen, type Settings } from './battle/BattleScreen';
 import type { BattleConfig, BattleSource } from './battle/useBattle';
 import { RunScreen } from './run/RunScreen';
-import { loadRun, saveRun } from './save';
+import { RunSetup } from './meta/RunSetup';
+import { Unlocks } from './meta/Unlocks';
+import { loadProfile, loadRun, saveProfile, saveRun } from './save';
+import { embersText } from './meta/format';
 
 const SETTINGS_KEY = 'roguelike-chess:settings';
 
@@ -45,7 +49,7 @@ function randomSeed(): string {
   return Math.random().toString(36).slice(2, 8);
 }
 
-type Screen = { kind: 'menu' } | { kind: 'run'; run: RunState } | { kind: 'skirmish'; config: BattleConfig };
+type Screen = { kind: 'menu' } | { kind: 'run'; run: RunState } | { kind: 'skirmish'; config: BattleConfig } | { kind: 'setup' } | { kind: 'unlocks'; back: 'menu' | 'setup' };
 
 export function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -55,6 +59,21 @@ export function App() {
   const [abilities, setAbilities] = useState(3);
   const [boss, setBoss] = useState(false);
   const [seed, setSeed] = useState('');
+  const [profile, setProfileState] = useState<ProfileState | null>(null);
+  const profileRef = useRef<ProfileState | null>(null);
+
+  const setProfile = (p: ProfileState) => {
+    profileRef.current = p;
+    setProfileState(p);
+    void saveProfile(p);
+  };
+
+  useEffect(() => {
+    void loadProfile().then((p) => {
+      profileRef.current = p;
+      setProfileState(p);
+    });
+  }, []);
 
   const updateSettings = (s: Settings) => {
     setSettings(s);
@@ -71,11 +90,29 @@ export function App() {
     };
   }, [screen.kind]);
 
-  const startRun = () => {
-    const run = newRun({ seed: seed.trim() || randomSeed() });
+  const startRun = (setup: RunSetupChoice, chosenSeed: string) => {
+    const p = profileRef.current ?? newProfile();
+    const runSeed = chosenSeed || randomSeed();
+    // The id only has to be unique per run (it guards against banking Embers twice).
+    const run = newRun(runOptions(p, setup, runSeed, `${runSeed}-${Date.now().toString(36)}`));
+    setProfile(rememberSetup(p, setup));
     void saveRun(run);
     setScreen({ kind: 'run', run });
   };
+
+  const onRunEnded = (run: RunState): AwardResult => {
+    const res = awardRun(profileRef.current ?? newProfile(), run);
+    if (!res.alreadyAwarded && res.earned > 0) setProfile(res.profile);
+    return res;
+  };
+
+  if (screen.kind === 'setup' && profile) {
+    return <RunSetup profile={profile} onStart={startRun} onBack={() => setScreen({ kind: 'menu' })} onUnlocks={() => setScreen({ kind: 'unlocks', back: 'setup' })} />;
+  }
+
+  if (screen.kind === 'unlocks' && profile) {
+    return <Unlocks profile={profile} onChange={setProfile} onBack={() => setScreen({ kind: screen.back })} />;
+  }
 
   if (screen.kind === 'run') {
     return (
@@ -85,11 +122,8 @@ export function App() {
         settings={settings}
         onSettings={updateSettings}
         onExit={() => setScreen({ kind: 'menu' })}
-        onNewRun={() => {
-          const run = newRun({ seed: randomSeed() });
-          void saveRun(run);
-          setScreen({ kind: 'run', run });
-        }}
+        onNewRun={() => setScreen({ kind: 'setup' })}
+        onRunEnded={onRunEnded}
       />
     );
   }
@@ -103,14 +137,30 @@ export function App() {
       <h1>Roguelike Chess</h1>
       <p className="muted">Three acts of short battles. Captures earn gold; gold buys abilities that bend the rules.</p>
 
+      {profile && (
+        <p className="embers" aria-label="Embers">
+          {embersText(profile.embers)} · {profile.runsPlayed} runs · {profile.runsWon} wins
+        </p>
+      )}
+
       <section className="menu-run">
         {saved && (
           <button type="button" className="primary" onClick={() => setScreen({ kind: 'run', run: saved })}>
-            Continue run · {saved.phase === 'battle' ? stageLabel(saved) : saved.phase === 'camp' ? `Camp before ${stageLabel(saved)}` : 'Choose a reward'}
+            Continue run ·{' '}
+            {saved.phase === 'battle'
+              ? stageLabel(saved)
+              : saved.phase === 'camp'
+                ? `Camp before ${stageLabel(saved)}`
+                : saved.phase === 'reward'
+                  ? 'Choose a reward'
+                  : 'See results'}
           </button>
         )}
-        <button type="button" className={saved ? '' : 'primary'} onClick={startRun}>
+        <button type="button" className={saved ? '' : 'primary'} disabled={!profile} onClick={() => setScreen({ kind: 'setup' })}>
           {saved ? 'Start a new run (replaces the saved one)' : 'New run'}
+        </button>
+        <button type="button" disabled={!profile} onClick={() => setScreen({ kind: 'unlocks', back: 'menu' })}>
+          Unlocks
         </button>
       </section>
 
@@ -140,6 +190,10 @@ export function App() {
             ))}
           </div>
         </fieldset>
+        <fieldset>
+          <legend>Seed (optional)</legend>
+          <input className="text" value={seed} placeholder="random" onChange={(e) => setSeed(e.target.value)} aria-label="Seed" />
+        </fieldset>
         <button
           type="button"
           onClick={() => setScreen({ kind: 'skirmish', config: { act, boss, playerAbilities: abilities, seed: seed.trim() || randomSeed() } })}
@@ -148,10 +202,6 @@ export function App() {
         </button>
       </details>
 
-      <fieldset>
-        <legend>Seed (optional)</legend>
-        <input className="text" value={seed} placeholder="random" onChange={(e) => setSeed(e.target.value)} aria-label="Seed" />
-      </fieldset>
     </main>
   );
 }
