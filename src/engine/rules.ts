@@ -1,19 +1,14 @@
-import {
-  forward,
-  inBounds,
-  kingsOf,
-  MAX_BOARD_SIZE,
-  otherSide,
-  parseSquare,
-  pieceAt,
-  piecesInBoardOrder,
-  positionKey,
-  squareName,
-} from './board';
+import { abilityIndex, getAbility, isReady, MAX_ABILITIES_PER_PIECE, newAbilityInstance } from './abilities';
+import { inBounds, kingsOf, MAX_BOARD_SIZE, otherSide, parseSquare, pieceAt, piecesInBoardOrder, positionKey, squareName } from './board';
 import { generatePieceMoves, isInCheck, pseudoLegalMoves } from './movegen';
+import { PIECE_VALUE } from './pieces';
+import { applyEffects, passTurn, resolveMove } from './resolve';
 import { seedRng } from './rng';
 import type {
+  AbilityId,
+  AbilityInstance,
   ActionResult,
+  BySide,
   EnPassantTarget,
   GameEvent,
   GameState,
@@ -33,6 +28,7 @@ export const DEFAULT_RULES: RuleOptions = {
   promotionTypes: ['queen', 'rook', 'bishop', 'knight'],
   fiftyMoveLimit: 100,
   repetitionLimit: 3,
+  captureGold: { ...PIECE_VALUE },
 };
 
 export interface PieceSetup {
@@ -43,6 +39,8 @@ export interface PieceSetup {
   hasMoved?: boolean;
   /** Optional explicit id; otherwise one is allocated. */
   id?: PieceId;
+  /** Ability ids or full instances (to carry counters such as a used Second Wind). */
+  abilities?: (AbilityId | AbilityInstance)[];
 }
 
 export interface GameSetup {
@@ -59,6 +57,7 @@ export interface GameSetup {
   halfmoveClock?: number;
   ply?: number;
   enPassant?: EnPassantTarget | null;
+  gold?: Partial<BySide<number>>;
 }
 
 function resolveSquare(state: Pick<GameState, 'width' | 'height'>, sq: Square | string): Square {
@@ -67,6 +66,19 @@ function resolveSquare(state: Pick<GameState, 'width' | 'height'>, sq: Square | 
     throw new Error(`Square ${sq} is off a ${state.width}×${state.height} board`);
   }
   return sq;
+}
+
+function setupAbilities(ps: PieceSetup): AbilityInstance[] {
+  const list = (ps.abilities ?? []).map((a) => (typeof a === 'string' ? newAbilityInstance(a) : { ...a }));
+  if (list.length > MAX_ABILITIES_PER_PIECE) throw new Error(`A piece holds at most ${MAX_ABILITIES_PER_PIECE} abilities`);
+  const ids = new Set<AbilityId>();
+  for (const inst of list) {
+    const def = getAbility(inst.id);
+    if (!def.pieces.includes(ps.type)) throw new Error(`${def.name} can't be given to a ${ps.type}`);
+    if (ids.has(inst.id)) throw new Error(`Duplicate ability ${def.name}`);
+    ids.add(inst.id);
+  }
+  return list;
 }
 
 /** Build a new game from a setup description. Throws on an invalid setup. */
@@ -99,7 +111,7 @@ export function createGame(setup: GameSetup): GameState {
       nextPieceId++;
     }
     if (pieces[id]) throw new Error(`Duplicate piece id "${id}"`);
-    pieces[id] = { id, type: ps.type, side: ps.side, square: sq, hasMoved: ps.hasMoved ?? false };
+    pieces[id] = { id, type: ps.type, side: ps.side, square: sq, hasMoved: ps.hasMoved ?? false, abilities: setupAbilities(ps) };
     squares[sq] = id;
   }
   // Keep allocated ids unique even when explicit numeric-looking ids were supplied.
@@ -128,6 +140,12 @@ export function createGame(setup: GameSetup): GameState {
     rng: setup.rng ? { ...setup.rng } : seedRng(setup.seed ?? 'default'),
     nextPieceId,
     rules,
+    gold: { white: setup.gold?.white ?? 0, black: setup.gold?.black ?? 0 },
+    graveyard: { white: [], black: [] },
+    lastMover: { white: null, black: null },
+    decree: null,
+    turnStart: null,
+    previousTurnStart: null,
   };
   state.positionHistory = [positionKey(state)];
   state.status = computeStatus(state);
@@ -135,57 +153,33 @@ export function createGame(setup: GameSetup): GameState {
 }
 
 /**
- * Apply a move with no legality check and no status/event bookkeeping.
- * Returns a new state; the input is never mutated. Used for legality testing,
- * search and by makeMove.
+ * Apply a move with no legality check and no status bookkeeping (no Second Wind, no game-end
+ * detection). Returns a new state; the input is never mutated. Used for legality testing and search.
  */
 export function applyMoveRaw(state: GameState, move: Move): GameState {
-  const mover = state.pieces[move.pieceId];
-  if (!mover) throw new Error(`No piece "${move.pieceId}"`);
+  return resolveMove(state, move).state;
+}
 
-  const squares = state.squares.slice();
-  const pieces: Record<PieceId, Piece> = { ...state.pieces };
-
-  let captured: Piece | null = null;
-  if (move.capture !== null) {
-    captured = pieceAt(state, move.capture);
-    if (captured) {
-      delete pieces[captured.id];
-      squares[move.capture] = null;
-    }
-  }
-
-  squares[move.from] = null;
-  squares[move.to] = mover.id;
-  pieces[mover.id] = {
-    ...mover,
-    square: move.to,
-    hasMoved: true,
-    type: move.promotion ?? mover.type,
-  };
-
-  let enPassant: EnPassantTarget | null = null;
-  if (move.special === 'doubleStep') {
-    enPassant = { square: move.from + forward(mover.side) * state.width, pawnSquare: move.to };
-  }
-
-  const irreversible = mover.type === 'pawn' || captured !== null;
-  const next: GameState = {
-    ...state,
-    squares,
-    pieces,
-    turn: otherSide(state.turn),
-    ply: state.ply + 1,
-    halfmoveClock: irreversible ? 0 : state.halfmoveClock + 1,
-    enPassant,
-  };
-  const key = positionKey(next);
-  next.positionHistory = irreversible ? [key] : [...state.positionHistory, key];
-  return next;
+function opponentIsMated(after: GameState): boolean {
+  return !hasAnyLegalMove(after) && isInCheck(after, after.turn);
 }
 
 function isLegalFor(state: GameState, move: Move, side: Side): boolean {
-  return !isInCheck(applyMoveRaw(state, move), side);
+  const after = applyMoveRaw(state, move);
+  if (kingsOf(state, side).length > 0 && kingsOf(after, side).length === 0) return false;
+  if (isInCheck(after, side)) return false;
+  if (move.ability) {
+    const hook = getAbility(move.ability).hooks.isLegal;
+    const piece = state.pieces[move.pieceId];
+    if (hook && piece && !hook({ before: state, after, move, piece })) return false;
+  }
+  // Royal Decree: the bonus move may not capture a king or deliver checkmate.
+  if (state.decree && state.decree.side === side && state.decree.stage === 'second') {
+    const victim = move.capture !== null ? pieceAt(state, move.capture) : null;
+    if (victim && victim.type === 'king') return false;
+    if (after.turn !== side && opponentIsMated(after)) return false;
+  }
+  return true;
 }
 
 /**
@@ -222,8 +216,9 @@ function hasAnyLegalMove(state: GameState): boolean {
   return false;
 }
 
-/** Only kings plus at most one knight or bishop on the whole board: nobody can mate. */
+/** Only kings plus at most one knight or bishop, and no abilities anywhere: nobody can mate. */
 function isInsufficientMaterial(state: GameState): boolean {
+  if (abilityIndex(state).any) return false;
   let minors = 0;
   for (const p of Object.values(state.pieces)) {
     if (p.type === 'king') continue;
@@ -242,7 +237,7 @@ export function computeStatus(state: GameState): GameStatus {
   const toMove = state.turn;
   const opponent = otherSide(toMove);
 
-  // A side without a king has lost. (Unreachable in standard chess; abilities can make it possible.)
+  // A side without a king has lost.
   if (kingsOf(state, toMove).length === 0) return { kind: 'win', winner: opponent, reason: 'kingCaptured' };
   if (kingsOf(state, opponent).length === 0) return { kind: 'win', winner: toMove, reason: 'kingCaptured' };
 
@@ -262,28 +257,47 @@ export function computeStatus(state: GameState): GameStatus {
   return { kind: 'ongoing' };
 }
 
+/** If the side to move is checkmated, let a ready onCheckmated ability (Second Wind) intervene. */
+function interceptCheckmate(state: GameState): { state: GameState; events: GameEvent[] } | null {
+  const side = state.turn;
+  if (hasAnyLegalMove(state) || !isInCheck(state, side)) return null;
+  for (const king of kingsOf(state, side)) {
+    for (const instance of king.abilities) {
+      const def = getAbility(instance.id);
+      const hook = def.hooks.onCheckmated;
+      if (!hook || !isReady(instance, def)) continue;
+      let saved = false;
+      const res = applyEffects(state, side, (fx) => {
+        saved = hook(fx, king, instance);
+        if (saved) fx.markUsed(king.id, def.id);
+      });
+      if (saved) return res;
+    }
+  }
+  return null;
+}
+
 /**
  * Apply a move already known to be legal: returns the new state (with status)
  * and the ordered event list for the UI to animate.
  */
 export function makeMove(state: GameState, move: Move): { state: GameState; events: GameEvent[] } {
-  const mover = state.pieces[move.pieceId];
-  if (!mover) throw new Error(`No piece "${move.pieceId}"`);
-  const victim = move.capture !== null ? pieceAt(state, move.capture) : null;
+  const resolved = resolveMove(state, move);
+  let next = resolved.state;
+  const events = resolved.events;
 
-  const next = applyMoveRaw(state, move);
+  // Royal Decree with no legal bonus move: the turn simply passes.
+  if (next.decree && next.decree.side === next.turn && next.decree.stage === 'second' && !hasAnyLegalMove(next)) {
+    next = passTurn(next);
+  }
+
+  const intercepted = interceptCheckmate(next);
+  if (intercepted) {
+    next = intercepted.state;
+    events.push(...intercepted.events);
+  }
+
   next.status = computeStatus(next);
-
-  const events: GameEvent[] = [];
-  const moved: GameEvent = { type: 'moved', pieceId: mover.id, from: move.from, to: move.to };
-  if (move.special) moved.special = move.special;
-  events.push(moved);
-  if (victim) {
-    events.push({ type: 'captured', pieceId: victim.id, pieceType: victim.type, side: victim.side, square: victim.square, by: mover.id });
-  }
-  if (move.promotion) {
-    events.push({ type: 'promoted', pieceId: mover.id, square: move.to, from: mover.type, to: move.promotion });
-  }
   if (isInCheck(next, next.turn)) {
     events.push({ type: 'check', side: next.turn, kingIds: kingsOf(next, next.turn).map((k) => k.id) });
   }
@@ -291,11 +305,18 @@ export function makeMove(state: GameState, move: Move): { state: GameState; even
   return { state: next, events };
 }
 
-/** The move shape the UI (or a network peer) sends. Promotion is required when reaching the far rank. */
+/**
+ * The move shape the UI (or a network peer) sends. Promotion is required when reaching the
+ * far rank. For ability moves, name the ability and any target or rider choices; base moves
+ * are preferred when the request doesn't name an ability.
+ */
 export interface MoveRequest {
   from: Square;
   to: Square;
   promotion?: PieceType;
+  ability?: AbilityId;
+  target?: Square;
+  riders?: Record<AbilityId, Square | null>;
 }
 
 /**
@@ -304,31 +325,37 @@ export interface MoveRequest {
  */
 export function applyMove(state: GameState, request: MoveRequest): ActionResult {
   if (state.status.kind !== 'ongoing') return { ok: false, reason: 'The game is over' };
-  const dims = state;
-  if (!Number.isInteger(request.from) || !Number.isInteger(request.to)) return { ok: false, reason: 'Bad square' };
-  const fx = request.from % dims.width;
-  const tx = request.to % dims.width;
-  if (!inBounds(dims, fx, Math.floor(request.from / dims.width)) || !inBounds(dims, tx, Math.floor(request.to / dims.width))) {
-    return { ok: false, reason: 'Square is off the board' };
+  const size = state.width * state.height;
+  for (const sq of [request.from, request.to]) {
+    if (!Number.isInteger(sq) || sq < 0 || sq >= size || !inBounds(state, sq % state.width, Math.floor(sq / state.width))) {
+      return { ok: false, reason: 'Square is off the board' };
+    }
   }
   const piece = pieceAt(state, request.from);
   if (!piece) return { ok: false, reason: `No piece on ${squareName(state, request.from)}` };
   if (piece.side !== state.turn) return { ok: false, reason: `It is ${state.turn}'s turn` };
 
-  const candidates = legalMoves(state, piece.id).filter((m) => m.to === request.to);
+  let candidates = legalMoves(state, piece.id).filter((m) => m.to === request.to);
+  if (request.ability !== undefined) candidates = candidates.filter((m) => m.ability === request.ability);
+  else if (candidates.some((m) => m.ability === undefined)) candidates = candidates.filter((m) => m.ability === undefined);
+  if (request.target !== undefined) candidates = candidates.filter((m) => m.target === request.target);
   if (candidates.length === 0) {
     return { ok: false, reason: `Illegal move ${squareName(state, request.from)}-${squareName(state, request.to)}` };
   }
-  const needsPromotion = candidates.some((m) => m.promotion !== undefined);
-  let chosen: Move | undefined;
-  if (needsPromotion) {
+  if (new Set(candidates.map((m) => m.ability ?? '')).size > 1) return { ok: false, reason: 'Choose which ability to use' };
+  if (new Set(candidates.map((m) => m.target ?? -1)).size > 1) return { ok: false, reason: 'Choose a target' };
+
+  if (candidates.some((m) => m.promotion !== undefined)) {
     if (request.promotion === undefined) return { ok: false, reason: 'Choose a piece to promote to' };
-    chosen = candidates.find((m) => m.promotion === request.promotion);
-    if (!chosen) return { ok: false, reason: `Cannot promote to ${request.promotion}` };
-  } else {
-    chosen = candidates[0];
+    candidates = candidates.filter((m) => m.promotion === request.promotion);
+    if (candidates.length === 0) return { ok: false, reason: `Cannot promote to ${request.promotion}` };
   }
-  if (!chosen) return { ok: false, reason: 'Illegal move' };
+
+  candidates = candidates.filter((m) =>
+    Object.entries(m.riders ?? {}).every(([id, choice]) => (request.riders?.[id] ?? null) === choice),
+  );
+  const chosen = candidates[0];
+  if (!chosen) return { ok: false, reason: 'Choose how the ability resolves' };
   return { ok: true, ...makeMove(state, chosen) };
 }
 

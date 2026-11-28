@@ -100,13 +100,18 @@ export function charToPiece(ch: string): { type: PieceType; side: Side } | null 
  */
 export function positionKey(state: GameState): string {
   let key = '';
+  let abilities = '';
   for (let sq = 0; sq < state.squares.length; sq++) {
     const p = pieceAt(state, sq);
     key += p ? pieceChar(p.type, p.side) : '.';
+    if (p && p.abilities.length > 0) {
+      abilities += `|${sq}:${p.abilities.map((a) => `${a.id}${a.cooldown}${a.usedThisBattle ? 'u' : ''}${a.usedThisRun ? 'r' : ''}`).join(',')}`;
+    }
   }
   key += state.turn === 'white' ? 'w' : 'b';
   if (state.enPassant) key += `e${state.enPassant.square}`;
-  return key;
+  if (state.decree) key += `d${state.decree.stage}`;
+  return key + abilities;
 }
 
 /** Human-readable board, white at the bottom. Blocked squares show as "#". Handy in tests. */

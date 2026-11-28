@@ -23,7 +23,9 @@ export {
   toSquare,
 } from './board';
 export { MOVEMENT, PIECE_VALUE } from './pieces';
-export { isInCheck, pseudoLegalMoves } from './movegen';
+export { inPromotionZone, isCaptureVetoed, isInCheck, isSafeSquare, pseudoLegalMoves } from './movegen';
+export * from './abilities';
+export { applyEffects, resolveMove } from './resolve';
 export {
   DEFAULT_RULES,
   applyMove,

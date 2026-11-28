@@ -95,7 +95,7 @@ describe('game end', () => {
     expect(before.status.kind).toBe('ongoing');
     const cap = play(before, 'a1b1');
     expect(cap.state.status).toEqual({ kind: 'draw', reason: 'insufficientMaterial' });
-    expect(cap.events.map((e) => e.type)).toEqual(['moved', 'captured', 'gameOver']);
+    expect(cap.events.map((e) => e.type)).toEqual(['moved', 'captured', 'goldEarned', 'gameOver']);
   });
 
   it('fifty-move rule (configurable)', () => {
@@ -185,7 +185,9 @@ describe('events', () => {
     expect(res.events).toEqual([
       { type: 'moved', pieceId: rook, from: 1, to: 11 },
       { type: 'captured', pieceId: pawn, pieceType: 'pawn', side: 'black', square: 11, by: rook },
+      { type: 'goldEarned', side: 'white', amount: 1, reason: 'capture', square: 11, sources: [] },
     ]);
+    expect(res.state.gold).toEqual({ white: 1, black: 0 });
     expect(res.state.pieces[pawn]).toBeUndefined();
   });
 
@@ -210,8 +212,9 @@ describe('events', () => {
   it('promotion with capture and check emits events in order', () => {
     const s = fromFen('1r2k/P4/5/5/K4 w');
     const res = play(s, 'a4b5q');
-    expect(res.events.map((e) => e.type)).toEqual(['moved', 'captured', 'promoted', 'check']);
-    expect(res.events[2]).toMatchObject({ from: 'pawn', to: 'queen' });
+    expect(res.events.map((e) => e.type)).toEqual(['moved', 'captured', 'goldEarned', 'promoted', 'check']);
+    expect(res.events[2]).toMatchObject({ amount: 5 });
+    expect(res.events[3]).toMatchObject({ from: 'pawn', to: 'queen' });
   });
 
   it('the promoted piece keeps its id', () => {
