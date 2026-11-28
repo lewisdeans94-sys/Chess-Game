@@ -1,5 +1,5 @@
-import { abilityIndex, afterUse, getAbility, isPassable, type Effects, type GoldModifier, type HeldAbility } from './abilities';
-import { copyPieces, forward, otherSide, positionKey } from './board';
+import { abilityIndex, afterUse, effectiveAbilities, getAbility, isReady, isSideWide, type Effects, type GoldModifier, type HeldAbility } from './abilities';
+import { copyPieces, forward, otherSide, piecesInBoardOrder, positionKey } from './board';
 import { Rng } from './rng';
 import type {
   AbilityId,
@@ -14,6 +14,7 @@ import type {
   PieceType,
   Side,
   Square,
+  Terrain,
 } from './types';
 
 interface PendingCaptured {
@@ -33,6 +34,7 @@ class Draft implements Effects {
   readonly height: number;
   squares: (PieceId | null)[];
   pieces: Record<PieceId, Piece>;
+  terrain: Terrain[];
   gold: BySide<number>;
   graveyard: BySide<GraveyardEntry[]>;
   nextPieceId: number;
@@ -51,6 +53,7 @@ class Draft implements Effects {
     this.height = state.height;
     this.squares = state.squares.slice();
     this.pieces = copyPieces(state.pieces);
+    this.terrain = state.terrain;
     this.gold = { ...state.gold };
     this.graveyard = { white: state.graveyard.white, black: state.graveyard.black };
     this.nextPieceId = state.nextPieceId;
@@ -75,7 +78,28 @@ class Draft implements Effects {
   }
 
   isFree(sq: Square): boolean {
-    return sq >= 0 && sq < this.squares.length && this.squares[sq] == null && isPassable(this.before, sq);
+    return sq >= 0 && sq < this.squares.length && this.squares[sq] == null && this.terrain[sq] !== 'blocked';
+  }
+
+  terrainAt(sq: Square): Terrain {
+    return this.terrain[sq] ?? 'normal';
+  }
+
+  setTerrain(squares: Square[], terrain: Terrain, abilityId: AbilityId): void {
+    const changed = squares.filter((sq) => this.terrain[sq] !== terrain);
+    if (changed.length === 0) return;
+    if (this.terrain === this.before.terrain) this.terrain = this.terrain.slice();
+    for (const sq of changed) this.terrain[sq] = terrain;
+    this.emit({ type: 'terrainChanged', squares: changed, terrain, abilityId });
+  }
+
+  piecesOf(side: Side): Piece[] {
+    return piecesInBoardOrder({ ...this.before, squares: this.squares, pieces: this.pieces }, side);
+  }
+
+  /** The draft as a state (for queries such as check tests from inside effects). */
+  snapshot(): GameState {
+    return { ...this.before, squares: this.squares, pieces: this.pieces, terrain: this.terrain };
   }
 
   private update(id: PieceId, patch: Partial<Piece>): Piece {
@@ -165,7 +189,7 @@ class Draft implements Effects {
       const id = this.squares[sq];
       const holder = id == null ? undefined : this.pieces[id];
       if (!holder || holder.side !== attacker.side) continue;
-      for (const instance of holder.abilities) holders.push({ holder, instance, def: getAbility(instance.id) });
+      for (const instance of effectiveAbilities(this.before, holder)) holders.push({ holder, instance, def: getAbility(instance.id) });
     }
     const byKey = new Map<string, { mult: number; bonus: number; holder: Piece; id: AbilityId }[]>();
     for (const h of holders) {
@@ -209,7 +233,7 @@ class Draft implements Effects {
    */
   applyHazards(): void {
     for (let sq = 0; sq < this.squares.length; sq++) {
-      if (this.before.terrain[sq] !== 'hazard') continue;
+      if (this.terrain[sq] !== 'hazard') continue;
       const id = this.squares[sq];
       const p = id == null ? undefined : this.pieces[id];
       const was = id == null ? undefined : this.before.pieces[id];
@@ -251,6 +275,11 @@ class Draft implements Effects {
   markUsed(pieceId: PieceId, abilityId: AbilityId): void {
     const p = this.pieces[pieceId];
     if (!p) return;
+    if (isSideWide(this.before, p, abilityId)) {
+      // Side-wide abilities are once per battle per piece: remember it on the piece.
+      if (!p.spent?.includes(abilityId)) this.update(pieceId, { spent: [...(p.spent ?? []), abilityId] });
+      return;
+    }
     this.update(pieceId, { abilities: p.abilities.map((a) => (a.id === abilityId ? afterUse(a) : a)) });
   }
 
@@ -302,7 +331,7 @@ class Draft implements Effects {
   flushCaptured(): void {
     while (this.pending.length > 0) {
       const entry = this.pending.shift() as PendingCaptured;
-      for (const instance of entry.victim.abilities) {
+      for (const instance of effectiveAbilities(this.before, entry.victim)) {
         const hook = getAbility(instance.id).hooks.onCaptured;
         if (hook) hook({ fx: this, victim: entry.victim, instance, attackerId: entry.attackerId, square: entry.square });
       }
@@ -330,11 +359,31 @@ function tickCooldowns(pieces: Record<PieceId, Piece>, side: Side, before?: Game
 }
 
 /** Default resolution of a move: capture, displacement, promotion, capture riders. */
+/**
+ * Give the victim's abilities a chance to stop the capture (e.g. Iron Pawns knocking the pawn
+ * back). Returns true if the capture was intercepted.
+ */
+function interceptCapture(d: Draft, victim: Piece, attackerId: PieceId): boolean {
+  for (const instance of effectiveAbilities(d.before, victim)) {
+    const def = getAbility(instance.id);
+    const hook = def.hooks.interceptCapture;
+    if (!hook || !isReady(instance, def)) continue;
+    if (hook({ fx: d, victim, attackerId, instance })) {
+      d.markUsed(victim.id, def.id);
+      return true;
+    }
+  }
+  return false;
+}
+
 function resolveDefault(d: Draft, move: Move): void {
   const mover = d.piece(move.pieceId);
   if (!mover) throw new Error(`No piece "${move.pieceId}"`);
-  const victim = move.capture !== null ? d.pieceAt(move.capture) : null;
+  let victim = move.capture !== null ? d.pieceAt(move.capture) : null;
+  if (victim && interceptCapture(d, victim, mover.id)) victim = null;
   if (victim) d.detach(victim.id);
+  // An intercepting victim moves out of the way; if it somehow didn't, the attacker stays put.
+  if (!victim && move.capture !== null && move.to === move.capture && d.pieceAt(move.to)) return;
 
   if (move.to !== move.from) {
     d.movePiece(mover.id, move.to, move.ability);
@@ -346,7 +395,7 @@ function resolveDefault(d: Draft, move: Move): void {
 
   // Moving side's capture riders resolve before the victim's reactions.
   if (victim && move.riders) {
-    for (const instance of mover.abilities) {
+    for (const instance of effectiveAbilities(d.before, mover)) {
       if (!(instance.id in move.riders)) continue;
       if (!d.piece(mover.id)) break;
       getAbility(instance.id).hooks.afterCapture?.({
@@ -408,6 +457,7 @@ export function resolveMove(state: GameState, move: Move): { state: GameState; e
   const next: GameState = {
     ...state,
     squares: d.squares,
+    terrain: d.terrain,
     pieces: keepTurn ? d.pieces : tickCooldowns(d.pieces, turn, state),
     gold: d.gold,
     graveyard: d.graveyard,
@@ -424,7 +474,24 @@ export function resolveMove(state: GameState, move: Move): { state: GameState; e
   };
   const key = positionKey(next);
   next.positionHistory = d.irreversible ? [key] : [...state.positionHistory, key];
-  return { state: next, events: d.events };
+  if (keepTurn) return { state: next, events: d.events };
+  const started = beginTurn(next);
+  return { state: started.state, events: [...d.events, ...started.events] };
+}
+
+/** Full-move number of a state's current turn (1-based). */
+export function fullMove(state: Pick<GameState, 'ply'>): number {
+  return Math.floor(state.ply / 2) + 1;
+}
+
+/** Run the side-wide turn-start hooks (Reinforcements, Shrinking Board, boss powers) of the side now to move. */
+export function beginTurn(state: GameState): { state: GameState; events: GameEvent[] } {
+  const side = state.turn;
+  const hooks = (state.sideAbilities?.[side] ?? []).map((id) => getAbility(id)).filter((def) => def.hooks.onTurnStart);
+  if (hooks.length === 0) return { state, events: [] };
+  return applyEffects(state, side, (fx) => {
+    for (const def of hooks) def.hooks.onTurnStart!(fx, { side, turn: fullMove(state) });
+  });
 }
 
 /** Time Warp: go back to the start of the opponent's last turn; the warping side then moves. */
@@ -460,9 +527,11 @@ export function applyEffects(state: GameState, side: Side, run: (fx: Effects) =>
   const d = new Draft(state, side);
   run(d);
   d.flushCaptured();
+  d.applyHazards();
   const next: GameState = {
     ...state,
     squares: d.squares,
+    terrain: d.terrain,
     pieces: d.pieces,
     gold: d.gold,
     graveyard: d.graveyard,
@@ -470,12 +539,12 @@ export function applyEffects(state: GameState, side: Side, run: (fx: Effects) =>
     rng: d.rngState(),
   };
   const key = positionKey(next);
-  next.positionHistory = [...state.positionHistory.slice(0, -1), key];
+  next.positionHistory = d.irreversible ? [key] : [...state.positionHistory.slice(0, -1), key];
   return { state: next, events: d.events };
 }
 
-/** End a Royal Decree early and pass the turn (used when no legal bonus move exists). */
-export function passTurn(state: GameState): GameState {
+/** Pass the turn without a move (Royal Decree with no bonus move, or `endTurn`), running turn-start hooks. */
+export function passTurn(state: GameState): { state: GameState; events: GameEvent[] } {
   const side = state.turn;
   const turn = otherSide(side);
   const turnStartOfMover = state.turnStart ?? state;
@@ -489,5 +558,5 @@ export function passTurn(state: GameState): GameState {
     previousTurnStart: stripSnapshots(turnStartOfMover),
   };
   next.positionHistory = [...state.positionHistory, positionKey(next)];
-  return next;
+  return beginTurn(next);
 }

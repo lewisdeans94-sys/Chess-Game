@@ -44,6 +44,8 @@ export interface Piece {
   hasMoved: boolean;
   /** At most two (see MAX_ABILITIES_PER_PIECE), in the order they were gained. */
   abilities: AbilityInstance[];
+  /** Side-wide abilities (relics, modifiers) this piece has used up this battle. */
+  spent?: AbilityId[];
 }
 
 export interface Move {
@@ -153,6 +155,11 @@ export interface GameState {
   turnStart: GameState | null;
   /** Snapshot of the state when the opponent's most recent turn began (for Time Warp). */
   previousTurnStart: GameState | null;
+  /**
+   * Side-wide abilities (relics, enemy modifiers, boss powers): each applies to every piece of that
+   * side whose type it fits, as if the piece held it. Turn-start hooks run once per side.
+   */
+  sideAbilities: BySide<AbilityId[]>;
 }
 
 export type GameEvent =
@@ -178,6 +185,7 @@ export type GameEvent =
   | { type: 'promoted'; pieceId: PieceId; square: Square; from: PieceType; to: PieceType }
   | { type: 'abilityRemoved'; pieceId: PieceId; abilityId: AbilityId; reason: 'promotion' | 'consumed' | 'sold' }
   | { type: 'timeWarped'; side: Side; pieceId: PieceId }
+  | { type: 'terrainChanged'; squares: Square[]; terrain: Terrain; abilityId: AbilityId }
   | { type: 'extraMove'; side: Side; pieceId: PieceId }
   | { type: 'check'; side: Side; kingIds: PieceId[] }
   | { type: 'gameOver'; status: GameStatus };

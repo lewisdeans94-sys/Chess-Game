@@ -1,4 +1,4 @@
-import { abilityIndex, getAbility, isReady } from './abilities';
+import { abilityIndex, effectiveAbilities, getAbility, isReady } from './abilities';
 import { copyPieces, fileOf, forward, inBounds, kingsOf, otherSide, pieceAt, piecesInBoardOrder, promotionRank, rankOf, terrainAt, toSquare } from './board';
 import { MOVEMENT } from './pieces';
 import type { GameState, Move, Piece, Side, Square } from './types';
@@ -22,9 +22,9 @@ interface PawnTraits {
   promotionRankOffset: number;
 }
 
-function pawnTraits(piece: Piece): PawnTraits {
+function pawnTraits(state: GameState, piece: Piece): PawnTraits {
   const traits: PawnTraits = { alwaysDoubleStep: false, promotionRankOffset: 0 };
-  for (const inst of piece.abilities) {
+  for (const inst of effectiveAbilities(state, piece)) {
     const p = getAbility(inst.id).hooks.pawn;
     if (!p) continue;
     if (p.alwaysDoubleStep) traits.alwaysDoubleStep = true;
@@ -35,7 +35,7 @@ function pawnTraits(piece: Piece): PawnTraits {
 
 /** True if a pawn of this side (with these abilities) promotes on reaching `sq`. */
 export function inPromotionZone(state: GameState, piece: Piece, sq: Square): boolean {
-  const offset = pawnTraits(piece).promotionRankOffset;
+  const offset = pawnTraits(state, piece).promotionRankOffset;
   const y = rankOf(state, sq);
   const far = promotionRank(state, piece.side);
   return piece.side === 'white' ? y >= far - offset : y <= far + offset;
@@ -45,7 +45,7 @@ function generatePawnMoves(state: GameState, piece: Piece, out: Move[]): void {
   const dir = forward(piece.side);
   const x = fileOf(state, piece.square);
   const y = rankOf(state, piece.square);
-  const traits = pawnTraits(piece);
+  const traits = pawnTraits(state, piece);
 
   const y1 = y + dir;
   if (inBounds(state, x, y1)) {
@@ -144,7 +144,7 @@ function expandPromotions(state: GameState, piece: Piece, moves: Move[]): Move[]
 }
 
 function expandRiders(state: GameState, piece: Piece, moves: Move[]): Move[] {
-  const riders = piece.abilities.map((i) => getAbility(i.id)).filter((d) => d.hooks.riderOptions);
+  const riders = effectiveAbilities(state, piece).map((i) => getAbility(i.id)).filter((d) => d.hooks.riderOptions);
   if (riders.length === 0) return moves;
   const out: Move[] = [];
   for (const m of moves) {
@@ -176,12 +176,13 @@ export function generatePieceMoves(state: GameState, piece: Piece, out: Move[], 
   if (piece.type === 'pawn') generatePawnMoves(state, piece, moves);
   else generatePatternMoves(state, piece, moves);
 
-  if (piece.abilities.length > 0) {
+  const abilities = effectiveAbilities(state, piece);
+  if (abilities.length > 0) {
     // Duplicates are dropped: a base move always wins, and between abilities an unlimited one
     // beats a limited one, so a once-per-battle use is never spent on something free.
     const seen = new Map<string, number>(moves.map((m, i) => [moveKey(m), i]));
     const limited = (m: Move) => m.ability !== undefined && getAbility(m.ability).limit !== undefined;
-    for (const instance of piece.abilities) {
+    for (const instance of abilities) {
       const def = getAbility(instance.id);
       if (!def.hooks.extraMoves || !isReady(instance, def)) continue;
       for (const pm of def.hooks.extraMoves({ state, piece, instance, forAttack })) {
@@ -311,7 +312,7 @@ export function isInCheck(state: GameState, side: Side): boolean {
   const targets = new Set(kings.map((k) => k.square));
   const scratch: Move[] = [];
   for (const piece of piecesInBoardOrder(state, enemy)) {
-    if (piece.abilities.length === 0) continue;
+    if (effectiveAbilities(state, piece).length === 0) continue;
     scratch.length = 0;
     generatePieceMoves(state, piece, scratch, true);
     for (const m of scratch) if (m.capture !== null && targets.has(m.capture)) return true;

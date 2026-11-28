@@ -12,6 +12,7 @@ import type {
   Rarity,
   Side,
   Square,
+  Terrain,
 } from './types';
 
 /**
@@ -127,6 +128,11 @@ export interface Effects {
   grantExtraMoves(pieceId: PieceId): void;
   /** Time Warp: restore the state from the start of the opponent's last turn, then the mover plays. */
   rewindOpponentTurn(pieceId: PieceId): void;
+  terrainAt(sq: Square): Terrain;
+  /** Change terrain mid-battle (Shrinking Board). Emits `terrainChanged`. */
+  setTerrain(squares: Square[], terrain: Terrain, abilityId: AbilityId): void;
+  /** The side's pieces, in board order, as they stand in the draft. */
+  piecesOf(side: Side): Piece[];
   readonly rng: Rng;
 }
 
@@ -147,6 +153,21 @@ export interface AfterCaptureContext {
   choice: Square | null;
 }
 
+export interface InterceptContext {
+  fx: Effects;
+  /** The piece about to be captured (the holder). */
+  victim: Piece;
+  attackerId: PieceId;
+  instance: AbilityInstance;
+}
+
+export interface TurnContext {
+  /** The side whose turn is starting. */
+  side: Side;
+  /** Full-move number of the turn that is starting (1 for the first move of the game). */
+  turn: number;
+}
+
 export interface AbilityHooks {
   extraMoves?(ctx: MoveGenContext): ProposedMove[];
   pawn?: { alwaysDoubleStep?: boolean; promotionRankOffset?: number };
@@ -161,6 +182,13 @@ export interface AbilityHooks {
   resolve?(fx: Effects, move: Move): void;
   onCheckmated?(fx: Effects, king: Piece, instance: AbilityInstance): boolean;
   purchaseDiscount?: number;
+  /**
+   * Called before the holder is captured. Return true after doing something else instead (e.g. a
+   * knock-back): the capture doesn't happen and no gold is paid. Only called while the ability is ready.
+   */
+  interceptCapture?(ctx: InterceptContext): boolean;
+  /** Side-wide abilities only: called once at the start of each turn of the side that has it. */
+  onTurnStart?(fx: Effects, ctx: TurnContext): void;
 }
 
 export interface AbilityDef {
@@ -235,6 +263,33 @@ export function hasAbility(piece: Piece, id: AbilityId): boolean {
   return piece.abilities.some((a) => a.id === id);
 }
 
+const EFFECTIVE_CACHE = new WeakMap<Piece, { list: readonly AbilityId[]; result: AbilityInstance[] }>();
+
+/**
+ * A piece's abilities including the side-wide ones that fit its type (relics, modifiers, boss
+ * powers). Hooks always read this. Side-wide instances are synthesised; their "used" flag comes
+ * from the piece's `spent` list.
+ */
+export function effectiveAbilities(state: Pick<GameState, 'sideAbilities'>, piece: Piece): AbilityInstance[] {
+  const side = state.sideAbilities?.[piece.side];
+  if (!side || side.length === 0) return piece.abilities;
+  const hit = EFFECTIVE_CACHE.get(piece);
+  if (hit && hit.list === side) return hit.result;
+  const extra: AbilityInstance[] = [];
+  for (const id of side) {
+    if (piece.abilities.some((a) => a.id === id) || !getAbility(id).pieces.includes(piece.type)) continue;
+    extra.push({ id, cooldown: 0, usedThisBattle: piece.spent?.includes(id) ?? false, usedThisRun: false });
+  }
+  const result = extra.length > 0 ? [...piece.abilities, ...extra] : piece.abilities;
+  EFFECTIVE_CACHE.set(piece, { list: side, result });
+  return result;
+}
+
+/** True if `id` reaches this piece only through its side's side-wide list. */
+export function isSideWide(state: Pick<GameState, 'sideAbilities'>, piece: Piece, id: AbilityId): boolean {
+  return !piece.abilities.some((a) => a.id === id) && (state.sideAbilities?.[piece.side]?.includes(id) ?? false);
+}
+
 // ---------------------------------------------------------------------------
 // Per-state index of ability holders (cached; states are immutable)
 // ---------------------------------------------------------------------------
@@ -263,7 +318,7 @@ export function abilityIndex(state: GameState): AbilityIndex {
     if (id == null) continue;
     const holder = state.pieces[id];
     if (!holder) continue;
-    for (const instance of holder.abilities) all.push({ holder, instance, def: getAbility(instance.id) });
+    for (const instance of effectiveAbilities(state, holder)) all.push({ holder, instance, def: getAbility(instance.id) });
   }
   idx = { all, vetoes: all.filter((h) => h.def.hooks.vetoCapture), any: all.length > 0 };
   INDEX_CACHE.set(state, idx);

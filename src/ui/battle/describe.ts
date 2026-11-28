@@ -53,6 +53,8 @@ export function describeEvent(event: GameEvent, view: View, state: Pick<GameStat
       return `Promoted to ${PIECE_NAME[event.to]}`;
     case 'abilityRemoved':
       return `${getAbility(event.abilityId).name} removed (${event.reason})`;
+    case 'terrainChanged':
+      return `${getAbility(event.abilityId).name}: ${event.squares.length} squares became ${event.terrain === 'blocked' ? 'impassable' : event.terrain}`;
     case 'timeWarped':
       return `${sideName(event.side)} warped time: the last move is undone`;
     case 'extraMove':

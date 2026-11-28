@@ -104,13 +104,16 @@ export function positionKey(state: GameState): string {
   for (let sq = 0; sq < state.squares.length; sq++) {
     const p = pieceAt(state, sq);
     key += p ? pieceChar(p.type, p.side) : '.';
-    if (p && p.abilities.length > 0) {
+    if (p && (p.abilities.length > 0 || p.spent?.length)) {
       abilities += `|${sq}:${p.abilities.map((a) => `${a.id}${a.cooldown}${a.usedThisBattle ? 'u' : ''}${a.usedThisRun ? 'r' : ''}`).join(',')}`;
+      if (p.spent?.length) abilities += `/${p.spent.join(',')}`;
     }
   }
   key += state.turn === 'white' ? 'w' : 'b';
   if (state.enPassant) key += `e${state.enPassant.square}`;
   if (state.decree) key += `d${state.decree.stage}`;
+  // Terrain can change mid-battle (Shrinking Board): include blocked squares.
+  for (let sq = 0; sq < state.terrain.length; sq++) if (state.terrain[sq] === 'blocked') key += `#${sq}`;
   return key + abilities;
 }
 

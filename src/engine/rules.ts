@@ -1,4 +1,4 @@
-import { abilityIndex, getAbility, isReady, MAX_ABILITIES_PER_PIECE, newAbilityInstance } from './abilities';
+import { abilityIndex, effectiveAbilities, getAbility, isReady, MAX_ABILITIES_PER_PIECE, newAbilityInstance } from './abilities';
 import { inBounds, kingsOf, MAX_BOARD_SIZE, otherSide, parseSquare, pieceAt, piecesInBoardOrder, positionKey, squareName } from './board';
 import { generatePieceMoves, isInCheck, pseudoLegalMoves } from './movegen';
 import { PIECE_VALUE } from './pieces';
@@ -58,6 +58,8 @@ export interface GameSetup {
   ply?: number;
   enPassant?: EnPassantTarget | null;
   gold?: Partial<BySide<number>>;
+  /** Side-wide abilities (relics, modifiers, boss powers). */
+  sideAbilities?: Partial<BySide<AbilityId[]>>;
 }
 
 function resolveSquare(state: Pick<GameState, 'width' | 'height'>, sq: Square | string): Square {
@@ -146,7 +148,9 @@ export function createGame(setup: GameSetup): GameState {
     decree: null,
     turnStart: null,
     previousTurnStart: null,
+    sideAbilities: { white: [...(setup.sideAbilities?.white ?? [])], black: [...(setup.sideAbilities?.black ?? [])] },
   };
+  for (const id of [...state.sideAbilities.white, ...state.sideAbilities.black]) getAbility(id); // fail fast on unknown ids
   state.positionHistory = [positionKey(state)];
   state.status = computeStatus(state);
   return state;
@@ -265,7 +269,7 @@ function interceptCheckmate(state: GameState): { state: GameState; events: GameE
   const side = state.turn;
   // Cheap test first: only kings holding a ready onCheckmated ability can intervene.
   const savers = kingsOf(state, side).flatMap((king) =>
-    king.abilities
+    effectiveAbilities(state, king)
       .map((instance) => ({ king, instance, def: getAbility(instance.id) }))
       .filter(({ instance, def }) => def.hooks.onCheckmated && isReady(instance, def)),
   );
@@ -300,7 +304,10 @@ function afterTurnFlow(resolved: GameState, events: GameEvent[]): GameState {
   // if there is no legal bonus move, the turn simply passes.
   if (next.decree && next.decree.side === next.turn && next.decree.stage === 'second') {
     const passed = passTurn(next);
-    if (opponentIsMated(passed) || !hasAnyLegalMove(next)) next = passed;
+    if (opponentIsMated(passed.state) || !hasAnyLegalMove(next)) {
+      next = passed.state;
+      events.push(...passed.events);
+    }
   }
 
   const intercepted = interceptCheckmate(next);
@@ -319,7 +326,7 @@ export function legalChild(state: GameState, move: Move): GameState | null {
   const side = state.turn;
   const after = applyMoveRaw(state, move);
   if (!isLegalResult(state, move, side, after)) return null;
-  const needsFlow = (after.decree !== null && after.decree.stage === 'second') || kingsOf(after, after.turn).some((k) => k.abilities.length > 0);
+  const needsFlow = (after.decree !== null && after.decree.stage === 'second') || kingsOf(after, after.turn).some((k) => effectiveAbilities(after, k).length > 0);
   return needsFlow ? afterTurnFlow(after, []) : after;
 }
 
@@ -337,7 +344,7 @@ export function legalSuccessors(state: GameState, filter?: (move: Move) => boole
     if (filter && !filter(move)) continue;
     const after = applyMoveRaw(state, move);
     if (!isLegalResult(state, move, side, after)) continue;
-    const needsFlow = (after.decree !== null && after.decree.stage === 'second') || kingsOf(after, after.turn).some((k) => k.abilities.length > 0);
+    const needsFlow = (after.decree !== null && after.decree.stage === 'second') || kingsOf(after, after.turn).some((k) => effectiveAbilities(after, k).length > 0);
     out.push({ move, state: needsFlow ? afterTurnFlow(after, []) : after });
   }
   return out;
@@ -435,15 +442,10 @@ export function endTurn(state: GameState): ActionResult {
   if (state.status.kind !== 'ongoing') return { ok: false, reason: 'The game is over' };
   if (isInCheck(state, state.turn)) return { ok: false, reason: "You can't pass while in check" };
   if (state.decree && state.decree.side === state.turn) return { ok: false, reason: 'Finish your Royal Decree moves first' };
-  const passed = passTurn(state);
-  const next: GameState = {
-    ...passed,
-    ply: state.ply + 1,
-    halfmoveClock: state.halfmoveClock + 1,
-    lastMover: { ...state.lastMover, [state.turn]: null },
-  };
+  const passed = passTurn({ ...state, ply: state.ply + 1, halfmoveClock: state.halfmoveClock + 1, lastMover: { ...state.lastMover, [state.turn]: null } });
+  const next: GameState = { ...passed.state };
   next.status = computeStatus(next);
-  const events: GameEvent[] = [];
+  const events: GameEvent[] = [...passed.events];
   if (isInCheck(next, next.turn)) events.push({ type: 'check', side: next.turn, kingIds: kingsOf(next, next.turn).map((k) => k.id) });
   if (next.status.kind !== 'ongoing') events.push({ type: 'gameOver', status: next.status });
   return { ok: true, state: next, events };
