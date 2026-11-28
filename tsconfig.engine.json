@@ -1,0 +1,11 @@
+{
+  "//": "Guard: the engine (and the content/ai layers it serves) must compile with no DOM types. Any DOM or UI import here fails `npm run typecheck`.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "jsx": "preserve",
+    "types": []
+  },
+  "include": ["src/engine"],
+  "exclude": ["src/**/*.test.ts"]
+}

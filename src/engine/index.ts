@@ -1,0 +1,40 @@
+/**
+ * Public surface of the rules engine. Pure TypeScript: no DOM, no UI, no I/O.
+ * State in, state + events out.
+ */
+export * from './types';
+export { Rng, seedRng } from './rng';
+export {
+  FILES,
+  fileOf,
+  forward,
+  inBounds,
+  kingsOf,
+  otherSide,
+  parseSquare,
+  pieceAt,
+  piecesInBoardOrder,
+  positionKey,
+  promotionRank,
+  rankOf,
+  squareName,
+  terrainAt,
+  toAscii,
+  toSquare,
+} from './board';
+export { MOVEMENT, PIECE_VALUE } from './pieces';
+export { isInCheck, pseudoLegalMoves } from './movegen';
+export {
+  DEFAULT_RULES,
+  applyMove,
+  applyMoveRaw,
+  computeStatus,
+  createGame,
+  legalMoves,
+  makeMove,
+  perft,
+  type GameSetup,
+  type MoveRequest,
+  type PieceSetup,
+} from './rules';
+export { fromFen, toFen } from './fen';
