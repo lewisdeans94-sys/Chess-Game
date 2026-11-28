@@ -133,11 +133,6 @@ export function cardPixels(kind: CardKind, act: ActNumber): PixelPath[] {
 
 /** Simple art for non-ability cards, drawn from letter grids into an 18×18 box. */
 const ICONS = {
-  // A relic: an amulet on a chain with a teal stone.
-  relic: {
-    rows: ['....K....K....', '.....K..K.....', '......KK......', '.....KggK.....', '....KgGGgK....', '...KgTTTTgK...', '...KgTWTTgK...', '...KgTTTSgK...', '...KgTTSSgK...', '....KgSSgK....', '.....KggK.....', '......KK......'],
-    colors: { K: CARD_INK, g: '#b97a1e', G: '#ffe38c', T: '#4fae9a', W: '#c8f5e9', S: '#2b6f63' } as Record<string, string>,
-  },
   // Gold: a stack of coins.
   gold: {
     rows: ['....KKKKKK....', '...KGGGGGgK...', '...KGHGGGgK...', '...KKKKKKKK...', '..KGGGGGGGgK..', '..KGHGGGGGgK..', '..KKKKKKKKKK..', '.KGGGGGGGGGgK.', '.KGHGGGGGGGgK.', '.KggggggggggK.', '..KKKKKKKKKK..'],

@@ -29,7 +29,7 @@ import { Card } from '../cards/Card';
 import { Backdrop } from '../Backdrop';
 import { playSound } from '../sound';
 import { Modal } from '../Modal';
-import { Paths, PieceLayers, pieceLayers, PixelPiece } from '../PixelArt';
+import { Paths, PieceLayers, pieceLayers, PixelPiece, PixelRelic, relicPaths } from '../PixelArt';
 import { iconPixels } from '../../theme';
 import { clearRun, saveRun } from '../save';
 import { ShopPanel } from './ShopPanel';
@@ -45,6 +45,7 @@ function RelicBar({ relics }: { relics: readonly RelicId[] }) {
       <summary className="chips" aria-label="Your relics">
         {relics.map((id) => (
           <span key={id} className="chip relic">
+            <PixelRelic id={id} className="chip-icon" />
             {RELIC_BY_ID[id].name}
           </span>
         ))}
@@ -360,7 +361,7 @@ function RewardScreen({ run, onChoose, onSkip, message }: { run: RunState; onCho
             return r.kind === 'gold' ? (
               <Card key={i} kind="recruit" name={`+${r.amount} gold`} fits="Gold" description={`Spend it in the shop. You have ${run.gold}g.`} art={<Paths paths={iconPixels('gold')} />} act={run.act} size="sm" footer={take} />
             ) : r.kind === 'relic' ? (
-              <Card key={i} kind="relic" name={RELIC_BY_ID[r.id].name} fits="Relic · whole run" description={RELIC_BY_ID[r.id].description} art={<Paths paths={iconPixels('relic')} />} act={run.act} size="sm" footer={take} />
+              <Card key={i} kind="relic" name={RELIC_BY_ID[r.id].name} fits="Relic · whole run" description={RELIC_BY_ID[r.id].description} art={<Paths paths={relicPaths(r.id)} />} act={run.act} size="sm" footer={take} />
             ) : (
               <Card
                 key={i}
@@ -477,7 +478,8 @@ function RunSummary({ run, onNewRun, onExit, onRunEnded }: { run: RunState; onNe
   const [award] = useState(() => onRunEnded(run));
   const e = run.embers;
   return (
-    <main className="screen">
+    <main className="screen scene">
+      <Backdrop act={run.act} />
       {run.lastBattle && run.phase === 'lost' && <BattleSummaryCard summary={run.lastBattle} />}
       <h1>{run.phase === 'won' ? 'Run complete!' : 'Your king has fallen'}</h1>
       <p className="muted">{run.phase === 'won' ? 'All three acts conquered.' : `The run ended at ${stageLabel(run)}.`}</p>

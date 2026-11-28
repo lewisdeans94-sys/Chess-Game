@@ -1,8 +1,19 @@
 import type { AbilityId, PieceType, Side } from '../engine';
-import { composeItem, composePiece, piecePalette, SQUARE_PIXELS, type ActNumber, type PixelLayer, type PixelPath } from '../theme';
+import type { RelicId } from '../content';
+import { composeItem, composePiece, piecePalette, relicPixels, SQUARE_PIXELS, type ActNumber, type PixelLayer, type PixelPath } from '../theme';
 
 const pieceCache = new Map<string, PixelLayer[]>();
 const itemCache = new Map<string, PixelPath[]>();
+const relicCache = new Map<RelicId, PixelPath[]>();
+
+export function relicPaths(id: RelicId): PixelPath[] {
+  let paths = relicCache.get(id);
+  if (!paths) {
+    paths = relicPixels(id);
+    relicCache.set(id, paths);
+  }
+  return paths;
+}
 
 /** Layers for a piece with its items, memoised (the combinations are few). */
 export function pieceLayers(type: PieceType, side: Side, abilities: readonly AbilityId[], act: ActNumber, shadow = true): PixelLayer[] {
@@ -86,6 +97,15 @@ export function PixelItem({ abilityId, act = 1, className }: { abilityId: Abilit
   return (
     <svg viewBox={`0 0 ${SQUARE_PIXELS} ${SQUARE_PIXELS}`} className={`pixel-art${className ? ` ${className}` : ''}`} shapeRendering="crispEdges" aria-hidden="true">
       <Paths paths={itemPaths(abilityId, act)} />
+    </svg>
+  );
+}
+
+/** A standalone relic icon (chips, lists). */
+export function PixelRelic({ id, className }: { id: RelicId; className?: string }) {
+  return (
+    <svg viewBox={`0 0 ${SQUARE_PIXELS} ${SQUARE_PIXELS}`} className={`pixel-art${className ? ` ${className}` : ''}`} shapeRendering="crispEdges" aria-hidden="true">
+      <Paths paths={relicPaths(id)} />
     </svg>
   );
 }

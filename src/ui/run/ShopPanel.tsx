@@ -1,9 +1,9 @@
 import { RECRUIT_PRICES, RELIC_BY_ID, SHOP_RELIC_PRICE } from '../../content';
 import { getAbility, loadoutProblem, sellValue, type AbilityId, type AbilityInstance, type PieceType } from '../../engine';
 import type { ShopState } from '../../run/run';
-import { iconPixels, type ActNumber } from '../../theme';
+import type { ActNumber } from '../../theme';
 import { AbilityCard, Card } from '../cards/Card';
-import { Paths, PieceLayers, pieceLayers, PixelItem } from '../PixelArt';
+import { Paths, PieceLayers, pieceLayers, PixelItem, relicPaths } from '../PixelArt';
 
 const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
 
@@ -142,7 +142,7 @@ export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCa
             name={relic.name}
             fits="Relic · whole run"
             description={relic.description}
-            art={<Paths paths={iconPixels('relic')} />}
+            art={<Paths paths={relicPaths(shop.relic.id)} />}
             act={act}
             size={size}
             sold={shop.relic.sold}

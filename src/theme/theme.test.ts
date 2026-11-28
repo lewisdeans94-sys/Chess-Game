@@ -130,3 +130,22 @@ describe('cards', () => {
     }
   });
 });
+
+describe('relic icons', () => {
+  it('every relic has a rectangular icon using only defined colours, fitting the 18×18 box', async () => {
+    const { RELICS } = await import('../content');
+    const { RELIC_ART, relicPixels } = await import('.');
+    expect(Object.keys(RELIC_ART).sort()).toEqual(RELICS.map((r) => r.id).sort());
+    for (const r of RELICS) {
+      const art = RELIC_ART[r.id];
+      const w = art.rows[0]!.length;
+      expect(w, r.id).toBeLessThanOrEqual(16);
+      expect(art.rows.length, r.id).toBeLessThanOrEqual(16);
+      for (const row of art.rows) {
+        expect(row.length, `${r.id} rows are ragged`).toBe(w);
+        for (const c of row.replace(/\./g, '')) expect(art.colors[c], `${r.id} uses '${c}'`).toBeDefined();
+      }
+      expect(relicPixels(r.id).length, r.id).toBeGreaterThan(0);
+    }
+  });
+});

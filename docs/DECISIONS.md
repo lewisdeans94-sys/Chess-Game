@@ -318,3 +318,11 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   rarer abilities get a brighter jingle. A repeat of the same sound within 40 ms is skipped so Instant speed doesn't
   turn into noise. The Sound setting (on by default) is saved with the other settings; audio starts on the first tap,
   as browsers require.
+- **Relic icons:** each relic has its own pixel icon (War Chest a chest, Bishop's Mitre a mitre, Iron Pawns an iron
+  pawn, Merchant's Seal a wax seal, Reroll Token a die, Cavalry Charter a horseshoe, Fog Lantern a lantern, Second Rank
+  two pawns, Blood Price a drop of blood, Crown Jewel a jewelled crown, Fast Learner an open book, Last Stand a sword),
+  shown on relic cards, the relic chips in battle, run setup and the unlock screen (now cards).
+- **Pixel UI everywhere:** all buttons share the pixel look (square corners, ink outline, light top and dark bottom
+  edge, pixel font), as do chips and headings; body text stays in the system font for readability. Board coordinates
+  use the pixel font in the opposite square colour, like a printed board. Run setup, unlocks and the run summary now
+  sit over an act scene like every other screen.

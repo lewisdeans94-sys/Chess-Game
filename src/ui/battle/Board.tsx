@@ -144,8 +144,20 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
   }
 
   const coords = [];
-  for (let x = 0; x < w; x++) coords.push(<text key={`f${x}`} x={x + 0.94} y={h - 0.06} className="coord" textAnchor="end">{'abcdefghijklmnopqrstuvwxyz'[x]}</text>);
-  for (let y = 0; y < h; y++) coords.push(<text key={`r${y}`} x={0.05} y={y + 0.2} className="coord">{h - y}</text>);
+  // Coordinates take the opposite square colour, like a printed board.
+  const coordClass = (x: number, y: number) => `coord ${(x + y) % 2 === 1 ? 'coord-on-dark' : 'coord-on-light'}`;
+  for (let x = 0; x < w; x++)
+    coords.push(
+      <text key={`f${x}`} x={x + 0.95} y={h - 0.05} className={coordClass(x, h - 1)} textAnchor="end">
+        {'abcdefghijklmnopqrstuvwxyz'[x]}
+      </text>,
+    );
+  for (let y = 0; y < h; y++)
+    coords.push(
+      <text key={`r${y}`} x={0.05} y={y + 0.19} className={coordClass(0, y)}>
+        {h - y}
+      </text>,
+    );
 
   const pieces = Object.values(view)
     .filter((p) => !(p.side === 'black' && fogged?.has(p.square)))

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { RARITIES } from '../../content';
 import { getAbility, isReady, squareName, type AbilityInstance, type GameState, type PieceType } from '../../engine';
 import { Backdrop } from '../Backdrop';
@@ -220,7 +220,8 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
                 {[...b.actions.keys()].map((id) => {
                   const def = getAbility(id);
                   return (
-                    <button type="button" key={id} className="action" style={{ borderColor: RARITIES[def.rarity].glow }} onClick={() => b.triggerAction(id)}>
+                    <button type="button" key={id} className="action" style={{ '--btn-ring': RARITIES[def.rarity].glow } as CSSProperties} onClick={() => b.triggerAction(id)}>
+                      <PixelItem abilityId={id} className="action-icon" />
                       {def.name}
                     </button>
                   );

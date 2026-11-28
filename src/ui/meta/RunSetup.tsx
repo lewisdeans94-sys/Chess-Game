@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { Backdrop } from '../Backdrop';
 import { DIFFICULTY_TIERS, RELIC_BY_ID, STARTING_ARMIES } from '../../content';
+import { PixelRelic } from '../PixelArt';
 import { setupProblem, type ProfileState, type RunSetup as Setup } from '../../meta/profile';
 import { embersText } from './format';
 
@@ -10,7 +12,8 @@ export function RunSetup({ profile, onStart, onBack, onUnlocks }: { profile: Pro
   const problem = setupProblem(profile, setup);
 
   return (
-    <main className="screen setup">
+    <main className="screen setup scene">
+      <Backdrop act={1} />
       <header className="row spread wrap">
         <h1>New run</h1>
         <span className="embers" aria-label="Embers">
@@ -58,6 +61,7 @@ export function RunSetup({ profile, onStart, onBack, onUnlocks }: { profile: Pro
                 aria-pressed={setup.startingRelic === id}
                 onClick={() => setSetup({ ...setup, startingRelic: id })}
               >
+                <PixelRelic id={id} className="option-icon" />
                 <strong>{RELIC_BY_ID[id].name}</strong>
                 <span className="muted small">{RELIC_BY_ID[id].description}</span>
               </button>

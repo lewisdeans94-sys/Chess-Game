@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { Backdrop } from '../Backdrop';
 import { ABILITY_BY_ID, DIFFICULTY_TIERS, LOCKED_ABILITIES, RELICS, STARTING_ARMIES, STARTING_RELIC_UNLOCK_COST } from '../../content';
 import { abilityUnlockCost, unlockAbility, unlockArmy, unlockStartingRelic, type ProfileResult, type ProfileState } from '../../meta/profile';
-import { AbilityCard } from '../cards/Card';
+import { AbilityCard, Card } from '../cards/Card';
+import { Paths, relicPaths } from '../PixelArt';
 import { embersText } from './format';
 
 /** Spend Embers on permanent unlocks. Unlocks add options, never raw power. */
@@ -16,7 +18,8 @@ export function Unlocks({ profile, onChange, onBack }: { profile: ProfileState; 
   const locked = LOCKED_ABILITIES.filter((id) => !profile.abilityPool.includes(id));
 
   return (
-    <main className="screen unlocks">
+    <main className="screen unlocks scene">
+      <Backdrop act={1} />
       <header className="row spread wrap">
         <h1>Unlocks</h1>
         <span className="embers" aria-label="Embers">
@@ -56,17 +59,25 @@ export function Unlocks({ profile, onChange, onBack }: { profile: ProfileState; 
 
       <section aria-label="Starting relics">
         <h3>Starting relics ({STARTING_RELIC_UNLOCK_COST} ✦ each)</h3>
-        <div className="option-grid">
+        <div className="card-row">
           {RELICS.map((r) => {
             const have = profile.startingRelics.includes(r.id);
             return (
-              <article key={r.id} className={`card relic-card${have ? ' owned' : ''}`}>
-                <strong>{r.name}</strong>
-                <p className="card-desc">{r.description}</p>
-                <button type="button" disabled={have || profile.embers < STARTING_RELIC_UNLOCK_COST} onClick={() => apply(unlockStartingRelic(profile, r.id))}>
-                  {have ? 'Unlocked' : 'Unlock'}
-                </button>
-              </article>
+              <Card
+                key={r.id}
+                kind="relic"
+                name={r.name}
+                fits={have ? 'Unlocked' : 'Starting relic'}
+                description={r.description}
+                art={<Paths paths={relicPaths(r.id)} />}
+                act={1}
+                size="sm"
+                footer={
+                  <button type="button" className="pxbtn" disabled={have || profile.embers < STARTING_RELIC_UNLOCK_COST} onClick={() => apply(unlockStartingRelic(profile, r.id))}>
+                    {have ? 'Unlocked' : `Unlock · ${STARTING_RELIC_UNLOCK_COST} ✦`}
+                  </button>
+                }
+              />
             );
           })}
         </div>

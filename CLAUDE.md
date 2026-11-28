@@ -82,7 +82,8 @@ docs/
 | `items.ts` | `ITEM_ART`: every ability's item (hand, back, base) or engraving, with slot limits. A test checks all 36 have art. |
 | `compose.ts` | `composePiece` / `composeItem`: sprite + items → layers of SVG path data in 18×18 square pixels; `placeItems`. |
 | `sounds.ts` | Chiptune sound recipes (tones as data) and `soundForEvent` (engine event → sound). |
-| `cards.ts` | Card frames (36×56 card pixels) per rarity, relic and recruit; art-window backdrop; relic/gold icons. |
+| `cards.ts` | Card frames (36×56 card pixels) per rarity, relic and recruit; art-window backdrop; gold icon. |
+| `relics.ts` | `RELIC_ART`: a pixel icon for each of the 12 relics (a test checks they all exist), `relicPixels`. |
 
 ### AI modules (`src/ai`)
 
@@ -108,7 +109,7 @@ docs/
 | `ui/run/RunScreen.tsx`, `ShopPanel.tsx` | Run screens by phase (battle with shop, reward, camp, end-of-run summary) and the shared shop. |
 | `content/armies.ts` | Board size per act, enemy army sizes and piece odds, default starting army, army caps. |
 | `ui/App.tsx` | Menu (continue/new run, quick skirmish, seed), settings persistence, quick-play wrapper. |
-| `ui/PixelArt.tsx` | Memoised pixel pieces and items as SVG (`PixelPiece`, `PixelItem`, `PieceLayers`). |
+| `ui/PixelArt.tsx` | Memoised pixel pieces, items and relic icons as SVG (`PixelPiece`, `PixelItem`, `PixelRelic`, `PieceLayers`). |
 | `ui/cards/Card.tsx` | `Card` and `AbilityCard`: pixel cards used by the shop, rewards and unlocks (sizes `sm`/`md`). |
 | `ui/Backdrop.tsx` | Act scene behind battle, camp, reward and menu screens: dithered sky, sun/moon, hills, ambient particles, boss tint. |
 | `ui/sound.ts` | WebAudio player for the recipes: unlocked on the first tap, muted by the Sound setting, never throws. |
@@ -119,7 +120,7 @@ docs/
 | `ui/battle/describe.ts` | Pure: battle-log text for events and statuses. |
 | `ui/battle/fog.ts` | Pure: Fog of War visibility (display only). |
 | `ui/battle/Board.tsx`, `BattleScreen.tsx` | SVG board (tap, long-press/right-click info) and the panel (HUD, prompts, ability actions, log, settings). |
-| `ui/styles.css` | Placeholder theme tokens (dark default, light variant), layout, effects, reduced-motion rules. |
+| `ui/styles.css` | Theme tokens (dark default, light variant), pixel buttons/chips/cards, layout, effects, reduced-motion rules. |
 
 ## Coding conventions
 
@@ -171,6 +172,7 @@ Each phase ends with something playable and tested before the next begins.
   snaps its size so one sprite pixel is a whole number of device pixels; keep any new pixel art on the same grid.
 - Each act has its scene (`Backdrop`), boss battles wash it with `BOSSES[].tint`. When an ability fires, its item pops
   up over the piece (`item` effect); captures shatter into pixel shards. Panels over a scene use dark plates (`.scene`).
+  Every screen is a scene. Buttons, chips, headings and board coordinates use the pixel style and font.
   The design wants per-act themes (autumn dusk, twilight, night), boss tints (already in `BOSSES[].tint`), lighting,
   glowing rarity badges, ambient motion and a full per-ability animation set. Put theme data in `src/theme/` so the
   look can change without touching game logic.
