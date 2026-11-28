@@ -6,6 +6,6 @@
     "jsx": "preserve",
     "types": []
   },
-  "include": ["src/engine", "src/content", "src/ai", "src/run", "src/meta"],
+  "include": ["src/engine", "src/content", "src/ai", "src/run", "src/meta", "src/theme"],
   "exclude": ["src/**/*.test.ts", "src/ai/worker.ts", "src/ai/client.ts", "src/ai/index.ts"]
 }

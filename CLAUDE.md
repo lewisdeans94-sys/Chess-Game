@@ -37,7 +37,7 @@ src/
   run/       run flow (pure): battle generation, the run state machine (acts, shop, rewards, interest), quick skirmish
   meta/      meta-progression (pure): the profile (Embers, unlocks, difficulty tiers), run setup
   ui/        React: menu, battle screen, SVG board, animation queue
-  theme/     palettes, backgrounds, piece SVGs per act                             (Phase 8)
+  theme/     pixel art data (pure): sprites, ability items, palettes, act themes
 docs/
   DESIGN.md     the design doc (source of truth for rules and content)
   DECISIONS.md  interpretations of ambiguous or conflicting rules
@@ -73,6 +73,15 @@ docs/
 | `difficulty.ts` | AI difficulty per act and for bosses (depth range, blunder chance, enemy ability rarity cap, time limit). |
 | `testing.ts` | Test helpers (`pos`, `play`, `dests`, …). Only imported by tests. |
 
+### Theme modules (`src/theme`, pure data, no DOM)
+
+| File | Role |
+| --- | --- |
+| `sprites.ts` | 16×17 pixel sprites per piece (letters for edge, rim, highlight, body, shade, deep), shadow row, `bodySpan`. |
+| `palettes.ts` | Piece palettes (cream/slate), item materials, the three act themes (sky, squares, rim light, accent), dithering helpers. |
+| `items.ts` | `ITEM_ART`: every ability's item (hand, back, base) or engraving, with slot limits. A test checks all 36 have art. |
+| `compose.ts` | `composePiece` / `composeItem`: sprite + items → layers of SVG path data in 18×18 square pixels; `placeItems`. |
+
 ### AI modules (`src/ai`)
 
 | File | Role |
@@ -97,6 +106,7 @@ docs/
 | `ui/run/RunScreen.tsx`, `ShopPanel.tsx` | Run screens by phase (battle with shop, reward, camp, end-of-run summary) and the shared shop. |
 | `content/armies.ts` | Board size per act, enemy army sizes and piece odds, default starting army, army caps. |
 | `ui/App.tsx` | Menu (continue/new run, quick skirmish, seed), settings persistence, quick-play wrapper. |
+| `ui/PixelArt.tsx` | Memoised pixel pieces and items as SVG (`PixelPiece`, `PixelItem`, `PieceLayers`). |
 | `ui/Modal.tsx` | Centred pop-up for decisions you must make before carrying on (promotion, rewards); no backdrop dismiss. |
 | `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker. |
 | `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |
@@ -152,7 +162,9 @@ Each phase ends with something playable and tested before the next begins.
 
 ## Notes for Phase 8 (art and feel)
 
-- Everything visual is placeholder: Unicode glyph pieces, flat CSS colours in `ui/styles.css`, effects as SVG shapes.
+- Pieces are pixel art (`src/theme`): 16 px sprites, each ability shown as an item or engraving on its piece. The board
+  snaps its size so one sprite pixel is a whole number of device pixels; keep any new pixel art on the same grid.
+- Still placeholder: flat CSS panels in `ui/styles.css`, effects as SVG shapes.
   The design wants per-act themes (autumn dusk, twilight, night), boss tints (already in `BOSSES[].tint`), lighting,
   glowing rarity badges, ambient motion and a full per-ability animation set. Put theme data in `src/theme/` so the
   look can change without touching game logic.

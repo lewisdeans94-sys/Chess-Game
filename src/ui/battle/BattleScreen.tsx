@@ -130,6 +130,7 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
       <section className="board-area">
         <div className="board-wrap">
           <Board
+            act={source.act}
             game={b.game}
             view={b.view}
             selected={b.selected}

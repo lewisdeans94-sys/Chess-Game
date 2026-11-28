@@ -1,30 +1,42 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
-import { RARITIES } from '../../content';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { getAbility, isReady, type GameState, type PieceType, type Square } from '../../engine';
+import { ACT_THEMES, SQUARE_PIXELS, type ActNumber } from '../../theme';
+import { PieceLayers, pieceLayers, PixelPiece } from '../PixelArt';
 import type { Effect } from './useBattle';
 import type { View, ViewPiece } from './view';
 
-/** Filled chess glyphs; U+FE0E asks for text (not emoji) presentation, which matters on iOS. */
-const GLYPH: Record<PieceType, string> = {
-  king: '♚︎',
-  queen: '♛︎',
-  rook: '♜︎',
-  bishop: '♝︎',
-  knight: '♞︎',
-  pawn: '♟︎',
-};
+/** One sprite pixel as a fraction of a board square. */
+const PX = 1 / SQUARE_PIXELS;
 
 const LONG_PRESS_MS = 450;
 
 /** A single piece picture outside the board (promotion choices, rewards). */
-export function PieceIcon({ type, side = 'white', className }: { type: PieceType; side?: 'white' | 'black'; className?: string }) {
-  return (
-    <svg viewBox="0 0 1 1" className={`piece-icon piece-${side}${className ? ` ${className}` : ''}`} aria-hidden="true">
-      <text x={0.5} y={0.56} textAnchor="middle" dominantBaseline="central" className="glyph">
-        {GLYPH[type]}
-      </text>
-    </svg>
-  );
+export function PieceIcon({ type, side = 'white', className, act = 1 }: { type: PieceType; side?: 'white' | 'black'; className?: string; act?: ActNumber }) {
+  return <PixelPiece type={type} side={side} act={act} className={`piece-icon${className ? ` ${className}` : ''}`} />;
+}
+
+/**
+ * Pixel art only looks right at whole-number scales, so the board's square size is snapped to a
+ * multiple of the sprite size in device pixels (the board shrinks a little rather than blur).
+ */
+function useSnappedSize(ref: React.RefObject<SVGSVGElement | null>, squares: number): number | null {
+  const [size, setSize] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const parent = ref.current?.parentElement;
+    if (!parent) return;
+    const measure = () => {
+      const avail = Math.min(parent.clientWidth, parent.clientHeight || parent.clientWidth);
+      if (avail <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      const scale = Math.max(1, Math.floor((avail * dpr) / (squares * SQUARE_PIXELS)));
+      setSize((scale * squares * SQUARE_PIXELS) / dpr);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [ref, squares]);
+  return size;
 }
 
 export interface BoardProps {
@@ -40,11 +52,15 @@ export interface BoardProps {
   fogged?: Set<Square>;
   /** Fog Lantern: the enemy's planned move. */
   plan?: { from: Square; to: Square } | null;
+  /** Act palette for squares and piece lighting. */
+  act?: ActNumber;
 }
 
-export function Board({ game, view, selected, highlights, lastMove, effects, onTap, onInfo, fogged, plan }: BoardProps) {
+export function Board({ game, view, selected, highlights, lastMove, effects, onTap, onInfo, fogged, plan, act = 1 }: BoardProps) {
   const { width: w, height: h } = game;
   const svgRef = useRef<SVGSVGElement>(null);
+  const snapped = useSnappedSize(svgRef, Math.max(w, h));
+  const theme = ACT_THEMES[act];
   const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean; sq: Square | null }>({ timer: null, fired: false, sq: null });
 
   /** Screen (x, y) of a square's top-left corner, white at the bottom. */
@@ -96,14 +112,18 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
     squares.push(
       <g key={sq} aria-label={label} role="gridcell">
         <rect x={x} y={y} width={1} height={1} className={blocked ? 'sq sq-blocked' : dark ? 'sq sq-dark' : 'sq sq-light'} />
-        {blocked && <path d={`M${x + 0.2} ${y + 0.2}L${x + 0.8} ${y + 0.8}M${x + 0.8} ${y + 0.2}L${x + 0.2} ${y + 0.8}`} className="sq-blocked-mark" />}
+        {blocked && (
+          <g transform={`translate(${x} ${y}) scale(${PX})`} shapeRendering="crispEdges" className="sq-blocked-art">
+            <path d="M0 0h18v1h-18zM0 0h1v18h-1z" className="px-hi" />
+            <path d="M0 17h18v1h-18zM17 0h1v18h-1z" className="px-lo" />
+            <path d="M3 5h5v1h-5zM10 5h5v1h-5zM6 9h6v1h-6zM2 13h5v1h-5zM10 13h6v1h-6z" className="px-lo" />
+          </g>
+        )}
         {hazard && (
-          <>
-            <rect x={x + 0.08} y={y + 0.08} width={0.84} height={0.84} rx={0.18} className="sq-hazard" />
-            <text x={x + 0.5} y={y + 0.62} textAnchor="middle" className="sq-hazard-mark">
-              !
-            </text>
-          </>
+          <g transform={`translate(${x} ${y}) scale(${PX})`} shapeRendering="crispEdges">
+            <path d="M3 2h12v1h1v12h-1v1h-12v-1h-1v-12h1z" className="sq-hazard" />
+            <path d="M8 5h2v6h-2zM8 12h2v2h-2z" className="sq-hazard-mark" />
+          </g>
         )}
         {lastMove && (lastMove.from === sq || lastMove.to === sq) && <rect x={x} y={y} width={1} height={1} className="sq-last" />}
         {inFog && <rect x={x} y={y} width={1} height={1} className="sq-fog" />}
@@ -130,13 +150,23 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
   const pieces = Object.values(view)
     .filter((p) => !(p.side === 'black' && fogged?.has(p.square)))
     .sort((a, b) => a.id.localeCompare(b.id))
-    .map((p) => <PieceGlyph key={p.id} piece={p} at={pos(p.square)} />);
+    .map((p) => <PixelPieceOnBoard key={p.id} piece={p} at={pos(p.square)} act={act} />);
+
+  const style = {
+    '--sq-light': theme.light,
+    '--sq-dark': theme.dark,
+    '--sq-blocked': theme.blocked,
+    '--sq-hazard': theme.hazard,
+    '--sq-hazard-mark': theme.hazardMark,
+    ...(snapped ? { width: `${snapped}px`, height: `${snapped}px` } : {}),
+  } as CSSProperties;
 
   return (
     <svg
       ref={svgRef}
       className="board"
       viewBox={`0 0 ${w} ${h}`}
+      style={style}
       role="grid"
       aria-label="Battle board"
       onPointerDown={onPointerDown}
@@ -161,27 +191,16 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
   );
 }
 
-function PieceGlyph({ piece, at }: { piece: ViewPiece; at: { x: number; y: number } }) {
+function PixelPieceOnBoard({ piece, at, act }: { piece: ViewPiece; at: { x: number; y: number }; act: ActNumber }) {
   const cls = ['piece', `piece-${piece.side}`, piece.leaving ? 'leaving' : '', piece.arriving ? 'arriving' : ''].join(' ');
+  const layers = pieceLayers(piece.type, piece.side, piece.abilities.map((a) => a.id), act);
+  const dim = new Set(piece.abilities.filter((a) => !isReady(a, getAbility(a.id))).map((a) => a.id));
   return (
     <g className={cls} style={{ transform: `translate(${at.x}px, ${at.y}px)` }}>
       <g className="piece-body">
-        <text x={0.5} y={0.56} textAnchor="middle" dominantBaseline="central" className="glyph">
-          {GLYPH[piece.type]}
-        </text>
-        {piece.abilities.map((a, i) => {
-          const def = getAbility(a.id);
-          return (
-            <circle
-              key={a.id}
-              cx={0.84 - i * 0.2}
-              cy={0.16}
-              r={0.085}
-              className={isReady(a, def) ? 'badge' : 'badge badge-spent'}
-              style={{ fill: RARITIES[def.rarity].glow }}
-            />
-          );
-        })}
+        <g transform={`scale(${PX})`} shapeRendering="crispEdges">
+          <PieceLayers layers={layers} dim={dim} />
+        </g>
       </g>
     </g>
   );

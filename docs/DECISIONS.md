@@ -288,3 +288,16 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   doesn't close it; the run only moves on once you take a reward or skip. Skipping (`skipReward`) gives nothing and
   goes to camp. It needs a second tap to confirm, so a stray tap can't throw the reward away. A free recruit can't be
   chosen while the army is full, which the pop-up now shows on the button itself instead of after the tap.
+
+## Phase 8 (art and feel)
+
+- **Pixel art on a fixed grid.** Pieces are 16×17 sprites in an 18×18 square. The board's size is snapped so a sprite
+  pixel is a whole number of device pixels, which can leave a small margin round the board rather than blur it.
+- **Abilities as items.** Each ability is drawn on its piece as an item (hand, back or base) or, for abilities that
+  aren't objects (movement tweaks), a small engraving on the body. Items use the piece's outline colour and lighting.
+  Rarity shows through the material plus one gem pixel; common items and engravings have no gem, and an uncommon or
+  better engraving is filled with the rarity colour. Spent or recharging abilities are drawn faded, replacing the old
+  dimmed badge. The item for each ability is chosen to suggest it (Archer's quiver, Martyr's bomb, Fortify's stone
+  wall, Royal Step's red carpet…); the card and the info panel always name it.
+- **Two items on one piece:** hand and base items share the front sides (first left, second right), back items default
+  to the right, two engravings sit side by side.
