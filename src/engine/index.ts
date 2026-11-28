@@ -44,4 +44,4 @@ export {
   type PieceSetup,
 } from './rules';
 export { fromFen, toFen, type FenExtras } from './fen';
-export { abilityPrice, attachProblem, grantAbility, removeAbility } from './loadout';
+export { abilityPrice, attachProblem, grantAbility, loadoutPrice, loadoutProblem, removeAbility, sellValue, withAbility } from './loadout';
