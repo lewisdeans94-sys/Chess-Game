@@ -23,6 +23,8 @@ npm run typecheck   # app tsconfig + engine no-DOM tsconfig
 npm run build       # typecheck + production build
 npm run bench       # AI search speed (nodes, ms, nodes/s) on a few positions
 npm run dev         # dev server, exposed on the LAN (--host): open the printed Network URL on a phone
+npm run preview     # serve the production build (with the service worker) to test install/offline
+npm run icons       # regenerate public/favicon.svg and public/icons/*.png from the pawn sprite
 ```
 
 Run `npm test` and `npm run typecheck` after every change and fix failures before moving on.
@@ -113,6 +115,7 @@ docs/
 | `ui/cards/Card.tsx` | `Card` and `AbilityCard`: pixel cards used by the shop, rewards and unlocks (sizes `sm`/`md`). |
 | `ui/Backdrop.tsx` | Act scene behind battle, camp, reward and menu screens: dithered sky, sun/moon, hills, ambient particles, boss tint. |
 | `ui/sound.ts` | WebAudio player for the recipes: unlocked on the first tap, muted by the Sound setting, never throws. |
+| `ui/UpdatePrompt.tsx` | Installable-app status: "ready to play offline" once, "new version ready · Update / Later" after a deploy. |
 | `ui/Modal.tsx` | Centred pop-up for decisions you must make before carrying on (promotion, rewards); no backdrop dismiss. |
 | `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker. |
 | `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |
@@ -163,7 +166,8 @@ Each phase ends with something playable and tested before the next begins.
 6. **Content** (done): relics, enemy modifiers, the three bosses.
 7. **Meta-progression** (done): Embers, unlocks, starting armies, difficulty tiers.
 8. **Art and feel** (done): pixel pieces with ability items, act scenes and boss tints, pixel cards, effects, sound.
-9. **Packaging:** PWA polish, then Tauri and Capacitor builds.
+9. **Packaging:** installable web app (done: icons, manifest, offline service worker, update prompt, GitHub Pages
+   workflow), then Tauri and Capacitor builds.
 10. **Later:** online multiplayer using the engine as server authority.
 
 ## Art and feel (Phase 8, done)
@@ -181,3 +185,14 @@ Each phase ends with something playable and tested before the next begins.
 - Respect the settings: speed (1×/2×/Instant), reduced motion (fades only, no ambient particles), tap to skip, Sound.
 - Sound: synthesised chiptune effects per engine event (`theme/sounds.ts` + `ui/sound.ts`), plus a tick on selecting a
   piece and a coin on purchases and rewards. New sounds are added as recipes, not audio files.
+
+## Web app (Phase 9, first part)
+
+- `vite-plugin-pwa` builds the manifest and a Workbox service worker that precaches every built file (including the
+  AI worker and fonts), so the game installs to a home screen and plays offline. `base: './'` keeps all paths
+  relative, so the same `dist/` works at a domain root or in a sub-folder.
+- Updates use `registerType: 'prompt'`: a new deploy shows "A new version is ready" (`UpdatePrompt`); it never
+  reloads mid-battle on its own. Saves survive updates (storage keys and save versions are unchanged by deploys).
+- Icons come from `scripts/make-icons.ts` (pure Node, no dependencies), drawn from the pawn sprite and Act 1 palette.
+  Commit the generated files after running `npm run icons`.
+- `.github/workflows/deploy-pages.yml` tests, builds and publishes `dist/` to GitHub Pages on every push to `main`.

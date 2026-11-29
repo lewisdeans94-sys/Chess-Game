@@ -333,3 +333,15 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   no game, store listing or trademark with that name; a formal trademark search is still to do before store release.
   The browser tab, menu title, web-app manifest and package name use it. Storage keys (IndexedDB database and
   localStorage keys) keep the `roguelike-chess` prefix on purpose, so existing runs, profiles and settings still load.
+
+## Packaging: web app
+
+- **Icon:** the game's own cream pawn on the Act 1 dusk sky inside a gold ring that turns anticlockwise (rewinding,
+  "again"), with a small arrowhead at the upper right. Drawn from the sprite data by `scripts/make-icons.ts`, so it
+  stays pixel-identical to the game. The Android (maskable) and iPhone versions add sky round it so the ring
+  survives cropping and rounded corners.
+- **Offline and updates:** everything is precached, so the game works offline after the first visit. New versions
+  download in the background and wait; the player chooses when to update (or it applies next time the app is fully
+  closed), so an update never interrupts a battle.
+- **Hosting:** GitHub Pages via a workflow on `main`; any static host works (Netlify, Cloudflare Pages, itch.io as an
+  HTML game) because all paths are relative.

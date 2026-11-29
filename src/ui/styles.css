@@ -1424,3 +1424,30 @@ button.action {
   width: 28px;
   height: 28px;
 }
+
+/* ---------- Installable app: update / offline prompt ---------- */
+.update-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  font-family: var(--pixel-font);
+  color: #f6ead7;
+  background: rgba(22, 15, 31, 0.95);
+  box-shadow:
+    inset 0 0 0 3px var(--gold),
+    0 0 0 3px #1a1220;
+}
+.update-prompt button.ghost {
+  color: #f6ead7;
+  --panel-2: #3a3051;
+}
