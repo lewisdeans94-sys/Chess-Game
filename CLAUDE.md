@@ -1,6 +1,6 @@
-# Roguelike Chess
+# Pawn Again
 
-Single-player roguelike built on chess: short randomised skirmishes against AI armies, captures earn gold,
+**Pawn Again** (working title: Roguelike Chess) is a single-player roguelike built on chess: short randomised skirmishes against AI armies, captures earn gold,
 gold buys abilities that bend the rules for individual pieces. The full design is in `docs/DESIGN.md`
 (read it first). Judgment calls on ambiguous rules are logged in `docs/DECISIONS.md`. Add to that file
 whenever you make one.

@@ -14,6 +14,7 @@ import { Unlocks } from './meta/Unlocks';
 import { loadProfile, loadRun, saveProfile, saveRun } from './save';
 import { embersText } from './meta/format';
 
+// Storage keys keep the working title's prefix so saves from before the rename still load.
 const SETTINGS_KEY = 'roguelike-chess:settings';
 
 function prefersReducedMotion(): boolean {
@@ -150,7 +151,7 @@ export function App() {
   return (
     <main className="menu scene">
       <Backdrop act={1} />
-      <h1>Roguelike Chess</h1>
+      <h1>Pawn Again</h1>
       <p className="muted">Three acts of short battles. Captures earn gold; gold buys abilities that bend the rules.</p>
 
       {profile && (

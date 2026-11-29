@@ -7,6 +7,7 @@ import { migrateRun, type RunState } from '../run/run';
  * saving after every move and purchase is cheap and resuming is exact.
  */
 
+// Storage keys keep the working title's prefix so saves from before the rename still load.
 const DB_NAME = 'roguelike-chess';
 const STORE = 'saves';
 const KEY = 'run';

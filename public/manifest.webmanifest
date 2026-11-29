@@ -1,6 +1,6 @@
 {
-  "name": "Roguelike Chess",
-  "short_name": "Rogue Chess",
+  "name": "Pawn Again",
+  "short_name": "Pawn Again",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",

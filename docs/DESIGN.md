@@ -1,4 +1,6 @@
-# Roguelike Chess — Design Doc
+# Pawn Again — Design Doc
+
+_Working title: Roguelike Chess._
 
 Nov 28, 2026 · @Lewis Deans
 

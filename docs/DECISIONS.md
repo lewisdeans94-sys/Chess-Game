@@ -326,3 +326,10 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   edge, pixel font), as do chips and headings; body text stays in the system font for readability. Board coordinates
   use the pixel font in the opposite square colour, like a printed board. Run setup, unlocks and the run summary now
   sit over an act scene like every other screen.
+
+## Name
+
+- **Pawn Again**: "born again" for a game where every lost run starts you fresh. A web search (November 2026) found
+  no game, store listing or trademark with that name; a formal trademark search is still to do before store release.
+  The browser tab, menu title, web-app manifest and package name use it. Storage keys (IndexedDB database and
+  localStorage keys) keep the `roguelike-chess` prefix on purpose, so existing runs, profiles and settings still load.
