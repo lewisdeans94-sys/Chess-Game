@@ -1,6 +1,6 @@
 import { charToPiece, forward, parseSquare, pieceAt, pieceChar, squareName, terrainAt, toSquare } from './board';
 import { createGame, type GameSetup, type PieceSetup } from './rules';
-import type { EnPassantTarget, GameState, Side, Terrain } from './types';
+import type { AbilityId, AbilityInstance, EnPassantTarget, GameState, Side, Terrain } from './types';
 
 /**
  * FEN-like notation generalised to any board size:
@@ -10,14 +10,19 @@ import type { EnPassantTarget, GameState, Side, Terrain } from './types';
  * - Ranks run from the top (highest rank) down, separated by "/".
  * - Pieces use the standard letters (KQRBNP white, kqrbnp black).
  * - Empty runs are numbers and may be multi-digit ("12").
- * - "x" marks a blocked square.
+ * - "x" marks a blocked square, "h" a hazard square (both empty).
  * - The castling field is accepted for compatibility and ignored (no castling in this game).
  * - Only the ranks field is required; the rest default to "w - - 0 1".
  *
  * Pawn `hasMoved` is inferred: a pawn counts as unmoved (may double-step) only
  * if it stands on its side's first or second rank.
  */
-export function fromFen(fen: string, extra: Partial<Omit<GameSetup, 'width' | 'height' | 'pieces'>> = {}): GameState {
+export interface FenExtras extends Partial<Omit<GameSetup, 'width' | 'height' | 'pieces'>> {
+  /** Abilities to attach, keyed by the algebraic square of the piece ("c2": ["sprinter"]). */
+  abilities?: Record<string, (AbilityId | AbilityInstance)[]>;
+}
+
+export function fromFen(fen: string, extra: FenExtras = {}): GameState {
   const fields = fen.trim().split(/\s+/);
   const [placement, turnField = 'w', , epField = '-', halfField = '0', fullField = '1'] = fields;
   if (!placement) throw new Error('Empty FEN');
@@ -52,8 +57,8 @@ export function fromFen(fen: string, extra: Partial<Omit<GameSetup, 'width' | 'h
     cells.forEach((ch, x) => {
       if (ch === null) return;
       const sq = toSquare(width, x, y);
-      if (ch === 'x') {
-        terrain[String(sq)] = 'blocked';
+      if (ch === 'x' || ch === 'h') {
+        terrain[String(sq)] = ch === 'x' ? 'blocked' : 'hazard';
         return;
       }
       const p = charToPiece(ch);
@@ -63,7 +68,10 @@ export function fromFen(fen: string, extra: Partial<Omit<GameSetup, 'width' | 'h
         const homeRanks = p.side === 'white' ? [0, 1] : [height - 1, height - 2];
         hasMoved = !homeRanks.includes(y);
       }
-      pieces.push({ type: p.type, side: p.side, square: sq, hasMoved });
+      const setup: PieceSetup = { type: p.type, side: p.side, square: sq, hasMoved };
+      const abilities = extra.abilities?.[squareName({ width }, sq)];
+      if (abilities) setup.abilities = abilities;
+      pieces.push(setup);
     });
   });
 
@@ -96,6 +104,8 @@ export function fromFen(fen: string, extra: Partial<Omit<GameSetup, 'width' | 'h
     ...(extra.seed !== undefined ? { seed: extra.seed } : {}),
     ...(extra.rng ? { rng: extra.rng } : {}),
     ...(extra.rules ? { rules: extra.rules } : {}),
+    ...(extra.gold ? { gold: extra.gold } : {}),
+    ...(extra.sideAbilities ? { sideAbilities: extra.sideAbilities } : {}),
   });
 }
 
@@ -108,14 +118,15 @@ export function toFen(state: GameState): string {
     for (let x = 0; x < state.width; x++) {
       const sq = toSquare(state.width, x, y);
       const p = pieceAt(state, sq);
-      const blocked = terrainAt(state, sq) === 'blocked';
-      if (!p && !blocked) {
+      const t = terrainAt(state, sq);
+      if (!p && t === 'normal') {
         empty++;
         continue;
       }
       if (empty) row += String(empty);
       empty = 0;
-      row += p ? pieceChar(p.type, p.side) : 'x';
+      // A piece standing on a hazard is written as the piece (the hazard itself isn't recorded).
+      row += p ? pieceChar(p.type, p.side) : t === 'blocked' ? 'x' : 'h';
     }
     if (empty) row += String(empty);
     rows.push(row);

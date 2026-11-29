@@ -1,13 +1,265 @@
-import { fromFen, toAscii } from '../engine';
+import { useEffect, useRef, useState } from 'react';
+import { Backdrop } from './Backdrop';
+import { setSoundEnabled, unlockAudio } from './sound';
+import '../content';
+import type { Act } from '../content';
+import { awardRun, newProfile, rememberSetup, runOptions, type AwardResult, type ProfileState, type RunSetup as RunSetupChoice } from '../meta/profile';
+import { newRun, stageLabel, type RunState } from '../run/run';
+import { createSkirmish } from '../run/skirmish';
+import { BattleScreen, type Settings } from './battle/BattleScreen';
+import type { BattleConfig, BattleSource } from './battle/useBattle';
+import { RunScreen } from './run/RunScreen';
+import { RunSetup } from './meta/RunSetup';
+import { Unlocks } from './meta/Unlocks';
+import { loadProfile, loadRun, saveProfile, saveRun } from './save';
+import { embersText } from './meta/format';
 
-/** Placeholder shell until Phase 4 builds the playable battle. */
+// Storage keys keep the working title's prefix so saves from before the rename still load.
+const SETTINGS_KEY = 'roguelike-chess:settings';
+
+function prefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+function loadSettings(): Settings {
+  const fallback: Settings = { speed: 1, reducedMotion: prefersReducedMotion(), sound: true };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return fallback;
+    const s = JSON.parse(raw) as Partial<Settings>;
+    return {
+      speed: s.speed === 1 || s.speed === 2 || s.speed === 'instant' ? s.speed : fallback.speed,
+      reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : fallback.reducedMotion,
+      sound: typeof s.sound === 'boolean' ? s.sound : fallback.sound,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function saveSettings(s: Settings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    // Storage can be unavailable (private mode); settings then last for the session only.
+  }
+}
+
+function randomSeed(): string {
+  return Math.random().toString(36).slice(2, 8);
+}
+
+type Screen = { kind: 'menu' } | { kind: 'run'; run: RunState } | { kind: 'skirmish'; config: BattleConfig } | { kind: 'setup' } | { kind: 'unlocks'; back: 'menu' | 'setup' };
+
 export function App() {
-  const demo = fromFen('rnbqk/ppppp/5/PPPPP/RNBQK w');
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [screen, setScreen] = useState<Screen>({ kind: 'menu' });
+  const [saved, setSaved] = useState<RunState | null>(null);
+  const [act, setAct] = useState<Act>(1);
+  const [abilities, setAbilities] = useState(3);
+  const [boss, setBoss] = useState(false);
+  const [seed, setSeed] = useState('');
+  const [profile, setProfileState] = useState<ProfileState | null>(null);
+  const profileRef = useRef<ProfileState | null>(null);
+
+  const setProfile = (p: ProfileState) => {
+    profileRef.current = p;
+    setProfileState(p);
+    void saveProfile(p);
+  };
+
+  useEffect(() => {
+    void loadProfile().then((p) => {
+      profileRef.current = p;
+      setProfileState(p);
+    });
+  }, []);
+
+  const updateSettings = (s: Settings) => {
+    setSettings(s);
+    saveSettings(s);
+  };
+
+  // Sound follows the setting; audio can only start after a user gesture, so unlock it on the first tap.
+  useEffect(() => setSoundEnabled(settings.sound), [settings.sound]);
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  // Look for a saved run whenever the menu is shown.
+  useEffect(() => {
+    if (screen.kind !== 'menu') return;
+    let live = true;
+    void loadRun().then((r) => live && setSaved(r));
+    return () => {
+      live = false;
+    };
+  }, [screen.kind]);
+
+  const startRun = (setup: RunSetupChoice, chosenSeed: string) => {
+    const p = profileRef.current ?? newProfile();
+    const runSeed = chosenSeed || randomSeed();
+    // The id only has to be unique per run (it guards against banking Embers twice).
+    const run = newRun(runOptions(p, setup, runSeed, `${runSeed}-${Date.now().toString(36)}`));
+    setProfile(rememberSetup(p, setup));
+    void saveRun(run);
+    setScreen({ kind: 'run', run });
+  };
+
+  const onRunEnded = (run: RunState): AwardResult => {
+    const res = awardRun(profileRef.current ?? newProfile(), run);
+    if (!res.alreadyAwarded && res.earned > 0) setProfile(res.profile);
+    return res;
+  };
+
+  if (screen.kind === 'setup' && profile) {
+    return <RunSetup profile={profile} onStart={startRun} onBack={() => setScreen({ kind: 'menu' })} onUnlocks={() => setScreen({ kind: 'unlocks', back: 'setup' })} />;
+  }
+
+  if (screen.kind === 'unlocks' && profile) {
+    return <Unlocks profile={profile} onChange={setProfile} onBack={() => setScreen({ kind: screen.back })} />;
+  }
+
+  if (screen.kind === 'run') {
+    return (
+      <RunScreen
+        key={screen.run.seed}
+        initial={screen.run}
+        settings={settings}
+        onSettings={updateSettings}
+        onExit={() => setScreen({ kind: 'menu' })}
+        onNewRun={() => setScreen({ kind: 'setup' })}
+        onRunEnded={onRunEnded}
+      />
+    );
+  }
+
+  if (screen.kind === 'skirmish') {
+    return <SkirmishScreen config={screen.config} settings={settings} onSettings={updateSettings} onMenu={() => setScreen({ kind: 'menu' })} />;
+  }
+
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: 16, background: '#2b2340', color: '#f6ead7', minHeight: '100vh' }}>
-      <h1>Roguelike Chess</h1>
-      <p>Phase 1: rules engine. The playable board arrives in Phase 4.</p>
-      <pre style={{ fontSize: 24, lineHeight: 1.2 }}>{toAscii(demo)}</pre>
+    <main className="menu scene">
+      <Backdrop act={1} />
+      <h1>Pawn Again</h1>
+      <p className="muted">Three acts of short battles. Captures earn gold; gold buys abilities that bend the rules.</p>
+
+      {profile && (
+        <p className="embers" aria-label="Embers">
+          {embersText(profile.embers)} · {profile.runsPlayed} runs · {profile.runsWon} wins
+        </p>
+      )}
+
+      <section className="menu-run">
+        {saved && (
+          <button type="button" className="primary" onClick={() => setScreen({ kind: 'run', run: saved })}>
+            Continue run ·{' '}
+            {saved.phase === 'battle'
+              ? stageLabel(saved)
+              : saved.phase === 'camp'
+                ? `Camp before ${stageLabel(saved)}`
+                : saved.phase === 'reward'
+                  ? 'Choose a reward'
+                  : 'See results'}
+          </button>
+        )}
+        <button type="button" className={saved ? '' : 'primary'} disabled={!profile} onClick={() => setScreen({ kind: 'setup' })}>
+          {saved ? 'Start a new run (replaces the saved one)' : 'New run'}
+        </button>
+        <button type="button" disabled={!profile} onClick={() => setScreen({ kind: 'unlocks', back: 'menu' })}>
+          Unlocks
+        </button>
+      </section>
+
+      <details className="quick-play">
+        <summary>Quick skirmish</summary>
+        <fieldset>
+          <legend>Act</legend>
+          <div className="row wrap">
+            {([1, 2, 3] as const).map((a) => (
+              <button type="button" key={a} className={act === a ? 'on' : ''} onClick={() => setAct(a)}>
+                Act {a} · {a === 1 ? '5×5' : a === 2 ? '6×6' : '8×8'}
+              </button>
+            ))}
+          </div>
+          <label className="toggle">
+            <input type="checkbox" checked={boss} onChange={(e) => setBoss(e.target.checked)} />
+            Boss-strength AI
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Your abilities</legend>
+          <div className="row wrap">
+            {[0, 2, 3, 5].map((n) => (
+              <button type="button" key={n} className={abilities === n ? 'on' : ''} onClick={() => setAbilities(n)}>
+                {n === 0 ? 'None' : `${n} random`}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Seed (optional)</legend>
+          <input className="text" value={seed} placeholder="random" onChange={(e) => setSeed(e.target.value)} aria-label="Seed" />
+        </fieldset>
+        <button
+          type="button"
+          onClick={() => setScreen({ kind: 'skirmish', config: { act, boss, playerAbilities: abilities, seed: seed.trim() || randomSeed() } })}
+        >
+          Start skirmish
+        </button>
+      </details>
+
     </main>
+  );
+}
+
+function skirmishSource(config: BattleConfig): BattleSource {
+  return { state: createSkirmish(config).state, act: config.act, boss: config.boss };
+}
+
+function SkirmishScreen({ config: initial, settings, onSettings, onMenu }: { config: BattleConfig; settings: Settings; onSettings(s: Settings): void; onMenu(): void }) {
+  const [config, setConfig] = useState(initial);
+  const [source] = useState(() => skirmishSource(initial));
+  const restartWith = (b: { restart(s: BattleSource): void }, next: BattleConfig) => {
+    setConfig(next);
+    b.restart(skirmishSource(next));
+  };
+  return (
+    <BattleScreen
+      source={source}
+      settings={settings}
+      onSettings={onSettings}
+      onMenu={onMenu}
+      title={`Quick skirmish · Act ${config.act}${config.boss ? ' (boss AI)' : ''}`}
+      footnote={<>Seed {config.seed}</>}
+      renderOver={(b) => (
+        <>
+          <button type="button" onClick={() => restartWith(b, { ...config, seed: randomSeed() })}>
+            New skirmish
+          </button>
+          <button type="button" onClick={() => restartWith(b, config)}>
+            Retry this one
+          </button>
+          <button type="button" onClick={onMenu}>
+            Menu
+          </button>
+        </>
+      )}
+      renderActions={(b) => (
+        <button type="button" onClick={() => restartWith(b, { ...config, seed: randomSeed() })}>
+          New skirmish
+        </button>
+      )}
+    />
   );
 }
