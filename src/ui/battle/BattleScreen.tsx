@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { RARITIES } from '../../content';
 import { getAbility, isReady, squareName, type AbilityInstance, type GameState, type PieceType } from '../../engine';
 import { Backdrop } from '../Backdrop';
@@ -7,6 +7,7 @@ import { PixelItem } from '../PixelArt';
 import { Board, PieceIcon } from './Board';
 import { statusText } from './describe';
 import { visibleSquares } from './fog';
+import { dangerSquares } from './previews';
 import { useBattle, type BattleSource } from './useBattle';
 import type { AnimationSpeed } from './view';
 
@@ -15,6 +16,8 @@ export interface Settings {
   reducedMotion: boolean;
   /** Sound effects on (true) or muted. */
   sound: boolean;
+  /** Mark the player's pieces that the enemy could capture next move. */
+  dangerMarks: boolean;
 }
 
 const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
@@ -121,6 +124,12 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
     for (let sq = 0; sq < b.game.width * b.game.height; sq++) if (!seen.has(sq)) hidden.add(sq);
     return hidden;
   })();
+  // Danger marks: on your turn, your pieces the (visible) enemy could take next move.
+  const danger = useMemo(() => {
+    if (!settings.dangerMarks || b.phase !== 'player' || b.game.turn !== 'white') return undefined;
+    const seen = b.fog ? visibleSquares(b.game, b.view) : null;
+    return dangerSquares(b.game, seen ? (sq) => seen.has(sq) : undefined);
+  }, [settings.dangerMarks, b.phase, b.game, b.fog, b.view]);
   const infoPieceRaw = infoSquare !== null ? b.game.pieces[b.game.squares[infoSquare] ?? ''] : undefined;
   const infoPiece = infoPieceRaw && !(infoPieceRaw.side === 'black' && fogged?.has(infoPieceRaw.square)) ? infoPieceRaw : undefined;
   const selectedPiece = b.selected ? b.game.pieces[b.selected] : undefined;
@@ -146,6 +155,7 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
             effects={b.effects}
             {...(fogged ? { fogged } : {})}
             plan={b.plan}
+            {...(danger ? { danger } : {})}
             onTap={(sq) => {
               setInfoSquare(null);
               b.tap(sq);
@@ -293,6 +303,10 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
             <label className="toggle">
               <input type="checkbox" checked={settings.sound} onChange={(e) => onSettings({ ...settings, sound: e.target.checked })} />
               Sound
+            </label>
+            <label className="toggle">
+              <input type="checkbox" checked={settings.dangerMarks} onChange={(e) => onSettings({ ...settings, dangerMarks: e.target.checked })} />
+              Danger marks
             </label>
           </div>
           <div className="row wrap">

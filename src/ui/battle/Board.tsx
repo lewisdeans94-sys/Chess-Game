@@ -43,7 +43,9 @@ export interface BoardProps {
   game: GameState;
   view: View;
   selected: string | null;
-  highlights: { dest: Set<Square>; capture: Set<Square>; ask: Set<Square>; check: Set<Square>; viaAbility: Set<Square> };
+  highlights: { dest: Set<Square>; capture: Set<Square>; ask: Set<Square>; check: Set<Square>; viaAbility: Set<Square>; gold?: Map<Square, number> };
+  /** The player's pieces the enemy could capture next move (danger marks). */
+  danger?: Set<Square>;
   lastMove: { from: Square; to: Square } | null;
   effects: Effect[];
   onTap(sq: Square): void;
@@ -56,7 +58,7 @@ export interface BoardProps {
   act?: ActNumber;
 }
 
-export function Board({ game, view, selected, highlights, lastMove, effects, onTap, onInfo, fogged, plan, act = 1 }: BoardProps) {
+export function Board({ game, view, selected, highlights, lastMove, effects, onTap, onInfo, fogged, plan, danger, act = 1 }: BoardProps) {
   const { width: w, height: h } = game;
   const svgRef = useRef<SVGSVGElement>(null);
   const snapped = useSnappedSize(svgRef, Math.max(w, h));
@@ -130,6 +132,12 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
         {plan && (plan.from === sq || plan.to === sq) && <rect x={x + 0.04} y={y + 0.04} width={0.92} height={0.92} rx={0.1} className="sq-plan" />}
         {highlights.check.has(sq) && <rect x={x} y={y} width={1} height={1} className="sq-check" />}
         {selected && view[selected]?.square === sq && <rect x={x} y={y} width={1} height={1} className="sq-selected" />}
+        {danger?.has(sq) && (
+          <g transform={`translate(${x} ${y}) scale(${PX})`} shapeRendering="crispEdges" aria-hidden="true">
+            <path d="M0 0h7v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1z" className="sq-danger-edge" />
+            <path d="M0 0h6v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1z" className="sq-danger" />
+          </g>
+        )}
         {highlights.ask.has(sq) && <rect x={x + 0.06} y={y + 0.06} width={0.88} height={0.88} rx={0.12} className="sq-ask" />}
         {highlights.dest.has(sq) &&
           (highlights.capture.has(sq) && !inFog ? (
@@ -194,6 +202,18 @@ export function Board({ game, view, selected, highlights, lastMove, effects, onT
       {squares}
       {coords}
       <g className="pieces">{pieces}</g>
+      {highlights.gold && highlights.gold.size > 0 && (
+        <g className="gold-tags" pointerEvents="none" aria-hidden="true">
+          {[...highlights.gold].map(([sq, g]) => {
+            const { x, y } = pos(sq);
+            return (
+              <text key={sq} x={x + 0.96} y={y + 0.2} textAnchor="end" className="gold-tag">
+                +{g}g
+              </text>
+            );
+          })}
+        </g>
+      )}
       <g className="effects" pointerEvents="none">
         {effects.map((fx) => (
           <EffectMark key={fx.id} effect={fx} at={fx.square === null ? null : pos(fx.square)} w={w} h={h} act={act} />

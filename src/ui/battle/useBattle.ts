@@ -6,6 +6,7 @@ import { answer, groupMoves, nextQuestion, type Answer, type Question } from './
 import { soundForEvent } from '../../theme';
 import { playSound } from '../sound';
 import { describeEvent } from './describe';
+import { captureGoldBySquare } from './previews';
 import { visibleSquares } from './fog';
 import { applyEventToView, scaledDuration, viewFromState, type AnimationSpeed, type View } from './view';
 
@@ -451,7 +452,9 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
     if (phase !== 'animating') {
       for (const side of ['white', 'black'] as const) if (isInCheck(game, side)) for (const k of kingsOf(game, side)) check.add(k.square);
     }
-    return { dest, capture, ask, check, viaAbility };
+    // What each capture would pay, worked out by the engine (abilities, relics and modifiers included).
+    const gold = !pending && capture.size > 0 ? captureGoldBySquare(game, grouped.destinations) : new Map<Square, number>();
+    return { dest, capture, ask, check, viaAbility, gold };
   }, [question, pending, grouped, game, phase]);
 
   return {

@@ -1562,3 +1562,20 @@ button.action {
   width: 100%;
   text-align: left;
 }
+
+/* ---------- Board previews ---------- */
+.gold-tag {
+  font-family: var(--pixel-font);
+  font-weight: 700;
+  font-size: 0.2px;
+  fill: #ffd35c;
+  paint-order: stroke;
+  stroke: #1a1220;
+  stroke-width: 0.05px;
+}
+.sq-danger {
+  fill: #ff5a4f;
+}
+.sq-danger-edge {
+  fill: #1a1220;
+}

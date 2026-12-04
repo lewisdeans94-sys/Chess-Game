@@ -380,3 +380,9 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
 - **Saves:** run saves are version 4. A version 3 run continues on a fresh map of its current act from floor 1; a
   battle in progress finishes first.
 - **Puzzle nodes** are defined but switched off (`PUZZLE_NODES`) until the puzzle content lands.
+- **Gold tags and danger marks.** With a piece selected, each capture square shows what it would pay ("+3g"), worked
+  out by playing the capture in the engine, so abilities, relics and modifiers are always included. On your turn,
+  your pieces that the enemy could capture next move get a small red corner (kings excluded; check has its own
+  highlight). It uses the enemy's legal captures, so vetoes like Shield Pawn and Fortify count, and under Fog of War
+  only visible enemies count. "Danger marks" is a setting, on by default. The AI's actual plan stays hidden (that is
+  the Fog Lantern's job).

@@ -26,7 +26,7 @@ function prefersReducedMotion(): boolean {
 }
 
 function loadSettings(): Settings {
-  const fallback: Settings = { speed: 1, reducedMotion: prefersReducedMotion(), sound: true };
+  const fallback: Settings = { speed: 1, reducedMotion: prefersReducedMotion(), sound: true, dangerMarks: true };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return fallback;
@@ -35,6 +35,7 @@ function loadSettings(): Settings {
       speed: s.speed === 1 || s.speed === 2 || s.speed === 'instant' ? s.speed : fallback.speed,
       reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : fallback.reducedMotion,
       sound: typeof s.sound === 'boolean' ? s.sound : fallback.sound,
+      dangerMarks: typeof s.dangerMarks === 'boolean' ? s.dangerMarks : fallback.dangerMarks,
     };
   } catch {
     return fallback;
