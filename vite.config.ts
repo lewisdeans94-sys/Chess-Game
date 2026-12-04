@@ -42,5 +42,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // Generation-heavy tests take a few seconds here and longer on CI runners.
+    testTimeout: 20_000,
   },
 });
