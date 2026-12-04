@@ -38,15 +38,6 @@ import { MapScreen } from './MapScreen';
 import { CampScreen, EventScreen, MerchantScreen } from './NodeScreens';
 import { ArmyList, PIECE_LABEL, RelicBar } from './parts';
 
-/** The in-battle shop starts open beside the board on wide screens, collapsed under it on phones. */
-const shopOpenByDefault = (() => {
-  try {
-    return window.matchMedia('(min-width: 900px) and (orientation: landscape)').matches;
-  } catch {
-    return true;
-  }
-})();
-
 export interface RunScreenProps {
   initial: RunState;
   settings: Settings;
@@ -211,7 +202,6 @@ function RunBattle({
         </button>
       )}
       renderExtra={(b) => {
-        const live = updateBattle(run, b.game);
         const header = (
           <>
             {boss && (
@@ -259,13 +249,13 @@ function RunBattle({
             )}
           </>
         );
+        return header;
+      }}
+      renderShop={(b) => {
+        const live = updateBattle(run, b.game);
         const piece = b.selected ? b.game.pieces[b.selected] : undefined;
         const blocker = b.phase !== 'player' ? (b.phase === 'over' ? 'The battle is over' : 'Wait for your turn') : buyBlocker(live);
         return (
-          <>
-          {header}
-          <details className="shop-wrap" open={shopOpenByDefault}>
-            <summary>Shop · {b.game.gold.white}g</summary>
             <ShopPanel
               shop={run.shop}
               gold={b.game.gold.white}
@@ -288,8 +278,6 @@ function RunBattle({
               rerollCost={rerollCost(run)}
               priceFor={(abilities, id) => abilityCost(run, abilities, id)}
             />
-          </details>
-          </>
         );
       }}
     />

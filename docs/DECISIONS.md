@@ -386,3 +386,8 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   highlight). It uses the enemy's legal captures, so vetoes like Shield Pawn and Fortify count, and under Fog of War
   only visible enemies count. "Danger marks" is a setting, on by default. The AI's actual plan stays hidden (that is
   the Fog Lantern's job).
+- **Phone battle layout.** Below a wide landscape screen, a battle is a status strip (stage, turn, gold), the board,
+  one context line (the current question, the selected piece with its ability buttons and a Details button, or a
+  short hint) and a thumb bar fixed at the bottom: Shop, Pieces, Log, Menu, each opening a sheet from the bottom.
+  Holding a piece or square opens the Pieces sheet on it. The board is sized so a turn never needs scrolling (checked
+  on iPhone 13 and iPhone SE sizes). Wide landscape screens keep the side panel.

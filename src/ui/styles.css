@@ -1579,3 +1579,152 @@ button.action {
 .sq-danger-edge {
   fill: #1a1220;
 }
+
+/* ---------- Phone battle layout: status strip, board, context line, thumb bar, sheets ---------- */
+.battle.phone {
+  gap: 8px;
+  padding: 0 10px calc(84px + env(safe-area-inset-bottom));
+}
+.battle.phone .board-wrap {
+  /* Leave room for the strip, the context line and the thumb bar so a turn never needs scrolling. */
+  width: min(100%, calc(100dvh - 250px), 640px);
+}
+.status-strip {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'title gold' 'turn gold';
+  column-gap: 10px;
+  align-items: center;
+  margin: 0 -10px;
+  padding: calc(6px + env(safe-area-inset-top)) 14px 6px;
+  background: rgba(22, 15, 31, 0.92);
+  box-shadow: 0 3px 0 0 #1a1220;
+}
+.strip-title {
+  grid-area: title;
+  font-family: var(--pixel-font);
+  font-weight: 600;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.strip-title .boss-tag {
+  margin-left: 6px;
+}
+.strip-turn {
+  grid-area: turn;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.status-strip .hud-gold {
+  grid-area: gold;
+}
+.context-line {
+  min-height: 64px;
+  padding: 8px 12px;
+  background: rgba(22, 15, 31, 0.78);
+  border-radius: var(--radius);
+}
+.context-line .prompt {
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.context-line .hint {
+  margin: 6px 0;
+}
+.context-piece {
+  display: grid;
+  gap: 6px;
+}
+.context-piece strong {
+  font-family: var(--pixel-font);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.small-btn {
+  min-height: 36px;
+  padding: 0 10px 2px;
+  font-size: 0.85rem;
+}
+.thumb-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+  background: rgba(22, 15, 31, 0.95);
+  box-shadow: 0 -3px 0 0 #1a1220;
+}
+.thumb-bar button {
+  min-height: 52px;
+  margin: 3px 0;
+  font-size: 1rem;
+}
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(14, 10, 22, 0.55);
+  animation: modal-fade 150ms ease-out;
+}
+.sheet {
+  width: 100%;
+  max-height: 78dvh;
+  display: flex;
+  flex-direction: column;
+  background: #221a2f;
+  color: var(--text);
+  box-shadow:
+    0 -3px 0 0 #1a1220,
+    0 -6px 0 0 rgba(255, 209, 102, 0.35);
+  border-radius: 14px 14px 0 0;
+  animation: sheet-up 200ms ease-out;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px 6px;
+}
+.sheet-head h3 {
+  margin: 0;
+}
+.sheet-body {
+  overflow-y: auto;
+  display: grid;
+  gap: 12px;
+  padding: 4px 14px calc(18px + env(safe-area-inset-bottom));
+}
+.sheet-body .log {
+  max-height: none;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+.reduced-motion .sheet,
+.reduced-motion .sheet-backdrop {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet-backdrop {
+    animation: none;
+  }
+}
+.pxbtn.poor:disabled {
+  color: #ffb3a8;
+}
