@@ -68,6 +68,7 @@ docs/
 | `abilities.ts` | All 36 abilities as `AbilityDef`s (data + hooks). These are the shop pool. |
 | `sideAbilities.ts` | Side-wide abilities behind board relics, enemy modifiers and boss powers (never sold in the shop). |
 | `relics.ts`, `modifiers.ts`, `bosses.ts` | The 12 relics, 7 enemy modifiers and 3 bosses as data, plus their tuning constants. |
+| `map.ts` | Act map data: node kinds, weights, placement rules, elite/merchant/camp/treasure tuning, reward odds, mystery events. |
 | `meta.ts` | Meta-progression data: starting ability pool (24), unlock costs, starting armies, difficulty tiers, Ember formula. |
 | `rarities.ts` | Rarity table: count, shop odds, price, glow colour. |
 | `economy.ts` | Capture gold, battle-win gold, refund fraction. |
@@ -85,6 +86,7 @@ docs/
 | `compose.ts` | `composePiece` / `composeItem`: sprite + items → layers of SVG path data in 18×18 square pixels; `placeItems`. |
 | `sounds.ts` | Chiptune sound recipes (tones as data) and `soundForEvent` (engine event → sound). |
 | `cards.ts` | Card frames (36×56 card pixels) per rarity, relic and recruit; art-window backdrop; gold icon. |
+| `mapArt.ts` | Act map pixel art: sky, dotted paths, node badges with icons, the boss's piece; node positions. |
 | `relics.ts` | `RELIC_ART`: a pixel icon for each of the 12 relics (a test checks they all exist), `relicPixels`. |
 
 ### AI modules (`src/ai`)
@@ -103,12 +105,17 @@ docs/
 | File | Role |
 | --- | --- |
 | `run/battle.ts` | `generateBattle(spec)`: act-sized board, player army (ids `p<uid>`), enemy army, mirrored blocked/hazard squares, tiered fairness incl. no mate in one. |
-| `run/run.ts` | The run as pure functions on plain-JSON `RunState`: `newRun`, `finishBattle`, `chooseReward`, `continueRun`, shop (`buyAbility`, `buyRecruit`, `rerollShop`, `sellAbility`, `buyBlocker`), `skipReward`, `updateBattle`. |
+| `run/run.ts` | The run as pure functions on plain-JSON `RunState` (v4): `newRun`, `travel` (enter a map node), `finishBattle`, `chooseReward`/`skipReward`, shop (`buyAbility`, `buyRecruit`, `rerollShop`, `sellAbility`, `buyBlocker`), `campAction`, `chooseEvent`/`finishEvent`, `leaveNode`, `updateBattle`. |
+| `run/map.ts` | `generateActMap`: branching act map (6 floors, ≤4 lanes, no crossing paths, placement rules, modifiers per battle node), `reachableNodes`, `routes`. |
+| `run/events.ts` | Mystery event effects (`applyEventChoice`, `eventChoiceProblem`). |
+| `run/mobility.ts` | `trappedPieces`/`isOpenLayout`: terrain may never wall a piece in (used by battle generation). |
+| `run/testing.ts` | Test helpers for runs (`toBattle`, `atNode`, `step`, `takeReward`, …). Only imported by tests. |
 | `run/skirmish.ts` | Quick-play battle (`createSkirmish`) built on `generateBattle`. |
 | `meta/profile.ts` | Profile as pure functions: `awardRun` (once per run id), unlocks, `setupProblem`, `runOptions` for `newRun`. |
 | `ui/save.ts` | Auto-save of the run and the profile: IndexedDB, localStorage fallback, silent if storage is unavailable. |
 | `ui/meta/RunSetup.tsx`, `Unlocks.tsx` | Run setup (army, starting relic, tier) and the Ember unlock screen. |
-| `ui/run/RunScreen.tsx`, `ShopPanel.tsx` | Run screens by phase (battle with shop, reward, camp, end-of-run summary) and the shared shop. |
+| `ui/run/RunScreen.tsx`, `ShopPanel.tsx` | Run screens by phase (battle with shop, reward, end-of-run summary) and the shared shop. |
+| `ui/run/MapScreen.tsx`, `NodeScreens.tsx`, `parts.tsx` | The act map (pixel art from `theme/mapArt.ts`, node card, Travel), merchant, camp and mystery screens, shared army list and relic chips. |
 | `content/armies.ts` | Board size per act, enemy army sizes and piece odds, default starting army, army caps. |
 | `ui/App.tsx` | Menu (continue/new run, quick skirmish, seed), settings persistence, quick-play wrapper. |
 | `ui/PixelArt.tsx` | Memoised pixel pieces, items and relic icons as SVG (`PixelPiece`, `PixelItem`, `PixelRelic`, `PieceLayers`). |

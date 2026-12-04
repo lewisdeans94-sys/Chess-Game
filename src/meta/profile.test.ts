@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ABILITY_BY_ID, AI_DIFFICULTY, ENEMY_ARMY_SIZE, LOCKED_ABILITIES, STARTING_ABILITIES, tieredDifficulty } from '../content';
+import { ABILITY_BY_ID, AI_DIFFICULTY, EMBERS, ENEMY_ARMY_SIZE, LOCKED_ABILITIES, STARTING_ABILITIES, tieredDifficulty } from '../content';
 import type { GameStatus } from '../engine';
-import { chooseReward, continueRun, embersFor, finishBattle, newRun, type RunResult, type RunState } from '../run/run';
+import { embersFor, finishBattle, newRun, skipReward, type RunResult, type RunState } from '../run/run';
+import { step, toBattle } from '../run/testing';
 import {
   awardRun,
   migrateProfile,
@@ -25,6 +26,7 @@ function okP(res: ProfileResult): ProfileState {
   return res.profile;
 }
 function end(run: RunState, status: GameStatus, captured = 0): RunState {
+  if (run.phase !== 'battle') run = toBattle(run);
   const s = run.battle!.state;
   const black = Array.from({ length: captured }, (_, i) => ({ id: `bx${i}`, type: 'pawn' as const, side: 'black' as const }));
   return ok(finishBattle({ ...run, battle: { ...run.battle!, state: { ...s, status, graveyard: { ...s.graveyard, black } } } }));
@@ -35,10 +37,9 @@ const LOSS: GameStatus = { kind: 'win', winner: 'black', reason: 'checkmate' };
 /** Play a run to victory by declaring every battle won. */
 function winRun(run: RunState): RunState {
   let r = run;
-  for (let guard = 0; r.phase !== 'won' && guard < 40; guard++) {
+  for (let guard = 0; r.phase !== 'won' && guard < 200; guard++) {
     if (r.phase === 'battle') r = end(r, WIN, 3);
-    else if (r.phase === 'reward') r = ok(chooseReward(r, 0));
-    else r = ok(continueRun(r));
+    else r = step(r);
   }
   return r;
 }
@@ -60,7 +61,7 @@ describe('content', () => {
 describe('Embers', () => {
   it('a lost run earns Embers for battles won and captures', () => {
     let run = end(newRun({ seed: 'e1' }), WIN, 4);
-    run = ok(continueRun(ok(chooseReward(run, 0))));
+    run = toBattle(ok(skipReward(run)));
     run = end(run, LOSS, 2);
     expect(run.phase).toBe('lost');
     expect(run.embers).toEqual({ battles: 2, bosses: 0, captures: 2, victory: 0, multiplier: 1, total: 4 });
@@ -72,8 +73,12 @@ describe('Embers', () => {
 
   it('a won run adds the victory bonus, and higher tiers multiply', () => {
     const won = winRun(newRun({ seed: 'e-win' }));
-    expect(won.embers).toMatchObject({ battles: 24, bosses: 15, captures: 12, victory: 10, total: 61 });
-    expect(embersFor({ stats: won.stats, tier: 3 }, true).total).toBe(122);
+    const n = won.stats.battlesWon;
+    const battles = n * EMBERS.perBattleWon;
+    const captures = Math.floor((3 * n) / EMBERS.capturesPerEmber);
+    const total = battles + 3 * EMBERS.perBossBeaten + captures + EMBERS.forWinningTheRun;
+    expect(won.embers).toMatchObject({ battles, bosses: 3 * EMBERS.perBossBeaten, captures, victory: EMBERS.forWinningTheRun, total });
+    expect(embersFor({ stats: won.stats, tier: 3 }, true).total).toBe(total * 2);
   });
 });
 
@@ -148,22 +153,24 @@ describe('runs started from a profile', () => {
     expect(run.relics).toEqual(['warChest']);
     expect(run.interestCap).toBe(8);
     const jewel = newRun(runOptions(unlocked, { armyId: 'standard', startingRelic: 'crownJewel', tier: 0 }, 'jew', 'r'));
-    expect(jewel.battle!.state.sideAbilities.white).toEqual(['relic.crownJewel']);
+    expect(toBattle(jewel).battle!.state.sideAbilities.white).toEqual(['relic.crownJewel']);
   });
 
   it("only offer the profile's unlocked abilities in the shop", () => {
     const pool = newProfile().abilityPool;
-    let run = newRun(runOptions(unlocked, { armyId: 'standard', startingRelic: null, tier: 0 }, 'pool', 'r'));
+    let run = toBattle(newRun(runOptions(unlocked, { armyId: 'standard', startingRelic: null, tier: 0 }, 'pool', 'r')));
     for (let i = 0; i < 6; i++) {
       for (const o of run.shop.abilities) expect(pool).toContain(o.abilityId);
-      run = ok(continueRun(ok(chooseReward(end(run, WIN), 0))));
+      const won = end(run, WIN);
+      for (const r of won.reward ?? []) if (r.kind === 'ability') expect(pool).toContain(r.abilityId);
+      run = toBattle(ok(skipReward(won)));
     }
   });
 
   it('higher tiers add modifiers (even in Act 1) and enemy pieces', () => {
-    const t0 = newRun(runOptions(unlocked, { armyId: 'standard', startingRelic: null, tier: 0 }, 'tier', 'r'));
-    const t1 = newRun(runOptions(unlocked, { armyId: 'standard', startingRelic: null, tier: 1 }, 'tier', 'r'));
-    const t3 = newRun(runOptions(unlocked, { armyId: 'standard', startingRelic: null, tier: 3 }, 'tier', 'r'));
+    const t0 = toBattle(newRun(runOptions(unlocked, { armyId: 'standard', startingRelic: null, tier: 0 }, 'tier', 'r')));
+    const t1 = toBattle(newRun(runOptions(unlocked, { armyId: 'standard', startingRelic: null, tier: 1 }, 'tier', 'r')));
+    const t3 = toBattle(newRun(runOptions(unlocked, { armyId: 'standard', startingRelic: null, tier: 3 }, 'tier', 'r')));
     expect(t0.battle!.modifiers).toHaveLength(0);
     expect(t1.battle!.modifiers).toHaveLength(1);
     expect(t3.battle!.modifiers).toHaveLength(2);

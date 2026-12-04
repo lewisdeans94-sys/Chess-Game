@@ -164,13 +164,7 @@ export function App() {
         {saved && (
           <button type="button" className="primary" onClick={() => setScreen({ kind: 'run', run: saved })}>
             Continue run ·{' '}
-            {saved.phase === 'battle'
-              ? stageLabel(saved)
-              : saved.phase === 'camp'
-                ? `Camp before ${stageLabel(saved)}`
-                : saved.phase === 'reward'
-                  ? 'Choose a reward'
-                  : 'See results'}
+            {saved.phase === 'won' || saved.phase === 'lost' ? 'See results' : saved.phase === 'reward' ? 'Choose a reward' : stageLabel(saved)}
           </button>
         )}
         <button type="button" className={saved ? '' : 'primary'} disabled={!profile} onClick={() => setScreen({ kind: 'setup' })}>

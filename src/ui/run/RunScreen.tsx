@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { BOSS_BY_ID, difficultyFor, DIFFICULTY_TIERS, MODIFIER_BY_ID, RARITIES, RELIC_BY_ID, tieredDifficulty, type RelicId } from '../../content';
+import { BOSS_BY_ID, difficultyFor, DIFFICULTY_TIERS, MODIFIER_BY_ID, RELIC_BY_ID, tieredDifficulty } from '../../content';
 import type { AwardResult } from '../../meta/profile';
-import { getAbility, type GameEvent, type PieceType } from '../../engine';
+import { getAbility, loadoutProblem, type GameEvent } from '../../engine';
 import {
   abilityCost,
   armyCap,
@@ -12,7 +12,6 @@ import {
   rerollCost,
   lightLantern,
   chooseReward,
-  continueRun,
   finishBattle,
   rerollShop,
   runGold,
@@ -21,45 +20,23 @@ import {
   stageLabel,
   updateBattle,
   type BattleSummary,
+  type RewardOption,
   type RunResult,
   type RunState,
 } from '../../run/run';
 import { BattleScreen, type BattleController, type Settings } from '../battle/BattleScreen';
-import { Card } from '../cards/Card';
+import { AbilityCard, Card } from '../cards/Card';
 import { Backdrop } from '../Backdrop';
 import { playSound } from '../sound';
 import { Modal } from '../Modal';
-import { Paths, PieceLayers, pieceLayers, PixelPiece, PixelRelic, relicPaths } from '../PixelArt';
-import { iconPixels } from '../../theme';
+import { Paths, PieceLayers, pieceLayers, relicPaths } from '../PixelArt';
+import { iconPixels, type ActNumber } from '../../theme';
 import { clearRun, saveRun } from '../save';
 import { ShopPanel } from './ShopPanel';
 import { embersText } from '../meta/format';
-
-const PIECE_LABEL: Record<PieceType, string> = { king: 'King', queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
-
-/** The run's relics as chips; tapping one shows what it does. */
-function RelicBar({ relics }: { relics: readonly RelicId[] }) {
-  if (relics.length === 0) return null;
-  return (
-    <details className="relics">
-      <summary className="chips" aria-label="Your relics">
-        {relics.map((id) => (
-          <span key={id} className="chip relic">
-            <PixelRelic id={id} className="chip-icon" />
-            {RELIC_BY_ID[id].name}
-          </span>
-        ))}
-      </summary>
-      <ul className="info-list">
-        {relics.map((id) => (
-          <li key={id}>
-            <strong>{RELIC_BY_ID[id].name}:</strong> {RELIC_BY_ID[id].description}
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
+import { MapScreen } from './MapScreen';
+import { CampScreen, EventScreen, MerchantScreen } from './NodeScreens';
+import { ArmyList, PIECE_LABEL, RelicBar } from './parts';
 
 /** The in-battle shop starts open beside the board on wide screens, collapsed under it on phones. */
 const shopOpenByDefault = (() => {
@@ -124,15 +101,21 @@ export function RunScreen({ initial, settings, onSettings, onExit, onNewRun, onR
       return (
         <RewardScreen
           run={run}
-          onChoose={(i) => {
-            if (act(chooseReward(run, i)).ok) playSound('coin');
+          onChoose={(i, target) => {
+            if (act(chooseReward(run, i, target)).ok) playSound('coin');
           }}
           onSkip={() => act(skipReward(run))}
           message={message}
         />
       );
+    case 'map':
+      return <MapScreen run={run} act={act} message={message} onExit={onExit} />;
+    case 'merchant':
+      return <MerchantScreen run={run} act={act} message={message} />;
     case 'camp':
-      return <CampScreen run={run} act={act} message={message} onExit={onExit} />;
+      return <CampScreen run={run} act={act} message={message} />;
+    case 'event':
+      return <EventScreen run={run} act={act} />;
     case 'won':
     case 'lost':
       return <RunSummary run={run} onNewRun={onNewRun} onExit={onExit} onRunEnded={onRunEnded} />;
@@ -199,6 +182,11 @@ function RunBattle({
           {boss && (
             <span className="boss-tag" style={{ background: boss.tint }}>
               {boss.name}
+            </span>
+          )}
+          {battle.elite && (
+            <span className="boss-tag" style={{ background: '#c2453a' }}>
+              Elite
             </span>
           )}
         </>
@@ -322,6 +310,11 @@ function BattleSummaryCard({ summary }: { summary: BattleSummary }) {
             Battle won <span>+{summary.winGold}g</span>
           </li>
         )}
+        {summary.bonusGold > 0 && (
+          <li>
+            Elite bonus <span>+{summary.bonusGold}g</span>
+          </li>
+        )}
         <li>
           Interest <span>+{summary.interest}g</span>
         </li>
@@ -333,141 +326,92 @@ function BattleSummaryCard({ summary }: { summary: BattleSummary }) {
   );
 }
 
-function rewardName(r: NonNullable<RunState['reward']>[number]): string {
-  return r.kind === 'gold' ? `${r.amount} gold` : r.kind === 'relic' ? RELIC_BY_ID[r.id].name : `a free ${PIECE_LABEL[r.type].toLowerCase()}`;
+function rewardName(r: RewardOption): string {
+  if (r.kind === 'gold') return `${r.amount} gold`;
+  if (r.kind === 'relic') return RELIC_BY_ID[r.id].name;
+  if (r.kind === 'ability') return getAbility(r.abilityId).name;
+  return `a free ${PIECE_LABEL[r.type].toLowerCase()}`;
 }
+
+const REWARD_SUBTITLE: Record<string, string> = {
+  skirmish: 'Battle won! Take one.',
+  elite: 'Elite defeated! Take a relic.',
+  boss: 'Boss defeated! Take a relic, then on to the next act.',
+  treasure: 'You found a chest. Take one.',
+};
 
 /**
- * After a won battle: the summary stays on screen behind a centred pop-up that has to be dealt with
- * before the run moves on. Pick one reward, or skip (tap twice, so a stray tap can't throw it away).
+ * Rewards: a centred pop-up that has to be dealt with before the run moves on. Pick one, or skip
+ * (tap twice, so a stray tap can't throw it away). A free ability then asks which piece learns it.
  */
-function RewardScreen({ run, onChoose, onSkip, message }: { run: RunState; onChoose(i: number): void; onSkip(): void; message: string }) {
+function RewardScreen({ run, onChoose, onSkip, message }: { run: RunState; onChoose(i: number, target?: number): void; onSkip(): void; message: string }) {
   const [confirmSkip, setConfirmSkip] = useState(false);
+  const [teaching, setTeaching] = useState<number | null>(null);
+  const [uid, setUid] = useState<number | null>(null);
   const full = run.army.length >= armyCap(run);
+  const actNo = run.act as ActNumber;
+  const teach = teaching !== null ? run.reward![teaching] : undefined;
+  const teachId = teach?.kind === 'ability' ? teach.abilityId : null;
   return (
     <main className="screen scene">
-      <Backdrop act={run.act} />
+      <Backdrop act={actNo} />
       {run.lastBattle && <BattleSummaryCard summary={run.lastBattle} />}
       <RelicBar relics={run.relics} />
-      <Modal title="Choose a reward" subtitle={run.lastBattle?.boss ? 'Boss defeated! Take one relic.' : 'Battle won! Take one.'} className="modal-wide">
-        <div className="card-row reward-cards">
-          {run.reward!.map((r, i) => {
-            const blocked = r.kind === 'recruit' && full;
-            const take = (
-              <button type="button" className="pxbtn" onClick={() => onChoose(i)} disabled={blocked} aria-label={`Take ${rewardName(r)}`}>
-                Take
-              </button>
-            );
-            return r.kind === 'gold' ? (
-              <Card key={i} kind="recruit" name={`+${r.amount} gold`} fits="Gold" description={`Spend it in the shop. You have ${run.gold}g.`} art={<Paths paths={iconPixels('gold')} />} act={run.act} size="sm" footer={take} />
-            ) : r.kind === 'relic' ? (
-              <Card key={i} kind="relic" name={RELIC_BY_ID[r.id].name} fits="Relic · whole run" description={RELIC_BY_ID[r.id].description} art={<Paths paths={relicPaths(r.id)} />} act={run.act} size="sm" footer={take} />
-            ) : (
-              <Card
-                key={i}
-                kind="recruit"
-                name={`Free ${PIECE_LABEL[r.type].toLowerCase()}`}
-                fits="Joins your army"
-                description={blocked ? 'Your army is full.' : `A ${PIECE_LABEL[r.type].toLowerCase()} joins your army now.`}
-                art={<PieceLayers layers={pieceLayers(r.type, 'white', [], run.act)} />}
-                act={run.act}
-                size="sm"
-                footer={take}
-              />
-            );
-          })}
-        </div>
-        {message && <p className="shop-blocker">{message}</p>}
-        <button type="button" className={`ghost modal-cancel${confirmSkip ? ' confirm' : ''}`} onClick={() => (confirmSkip ? onSkip() : setConfirmSkip(true))}>
-          {confirmSkip ? 'Tap again to skip the reward' : 'Skip reward'}
-        </button>
-      </Modal>
-    </main>
-  );
-}
-
-function CampScreen({ run, act, message, onExit }: { run: RunState; act(res: RunResult): RunResult; message: string; onExit(): void }) {
-  const [targetUid, setTargetUid] = useState<number | null>(null);
-  const target = run.army.find((p) => p.uid === targetUid) ?? null;
-  return (
-    <main className="screen camp scene">
-      <Backdrop act={run.act} />
-      <header className="row spread wrap">
-        <div>
-          <h2>Camp</h2>
-          <p className="muted">Next: {stageLabel(run)}</p>
-        </div>
-        <div className="hud-gold" aria-label="Your gold">
-          <span className="coin" aria-hidden />
-          {run.gold}g
-        </div>
-      </header>
-
-      <RelicBar relics={run.relics} />
-
-      {run.lastBattle?.outcome === 'draw' && (
-        <p className="shop-blocker">The battle ended in a draw. The enemy regroups: you'll refight it on a new field.</p>
-      )}
-
-      <section className="army" aria-label="Your army">
-        <h3>
-          Your army ({run.army.length}/{armyCap(run)})
-        </h3>
-        <div className="army-grid">
-          {run.army.map((p) => (
-            <button
-              type="button"
-              key={p.uid}
-              className={`army-piece${p.uid === targetUid ? ' on' : ''}`}
-              onClick={() => setTargetUid(p.uid === targetUid ? null : p.uid)}
-              aria-pressed={p.uid === targetUid}
-            >
-              <PixelPiece type={p.type} abilities={p.abilities.map((a) => a.id)} act={run.act} className="army-sprite" />
-              <strong>{PIECE_LABEL[p.type]}</strong>
-              <span className="army-abilities">
-                {p.abilities.length === 0
-                  ? 'No abilities'
-                  : p.abilities.map((a) => {
-                      const def = getAbility(a.id);
-                      return (
-                        <span key={a.id} className="ability-chip" style={{ borderColor: RARITIES[def.rarity].glow }}>
-                          {def.name}
-                        </span>
-                      );
-                    })}
-              </span>
+      {teachId ? (
+        <Modal title={`Who learns ${getAbility(teachId).name}?`} subtitle={getAbility(teachId).description} className="modal-wide">
+          <ArmyList army={run.army} act={actNo} selected={uid} onSelect={setUid} eligible={(p) => loadoutProblem(p.type, p.abilities, teachId) === null} />
+          {message && <p className="shop-blocker">{message}</p>}
+          <div className="row wrap">
+            <button type="button" className="pxbtn" disabled={uid === null} onClick={() => uid !== null && onChoose(teaching!, uid)}>
+              Teach {uid !== null ? `your ${run.army.find((p) => p.uid === uid)?.type ?? 'piece'}` : ''}
             </button>
-          ))}
-        </div>
-      </section>
-
-      <ShopPanel
-        shop={run.shop}
-        gold={run.gold}
-        mode="camp"
-        act={run.act}
-        blocker={null}
-        target={target ? { label: `your ${PIECE_LABEL[target.type].toLowerCase()}`, type: target.type, abilities: target.abilities } : null}
-        armyCount={run.army.length}
-        armyCap={armyCap(run)}
-        message={message}
-        onBuy={(slot) => target && act(buyAbility(run, slot, target.uid)).ok && playSound('coin')}
-        onRecruit={() => act(buyRecruit(run)).ok && playSound('coin')}
-        onReroll={() => act(rerollShop(run))}
-        onSell={(abilityId) => target && act(sellAbility(run, target.uid, abilityId)).ok && playSound('coin')}
-        onBuyRelic={() => act(buyRelic(run)).ok && playSound('coin')}
-        rerollCost={rerollCost(run)}
-        priceFor={(abilities, id) => abilityCost(run, abilities, id)}
-      />
-
-      <div className="row wrap camp-actions">
-        <button type="button" className="primary" onClick={() => act(continueRun(run))}>
-          Fight: {stageLabel(run)}
-        </button>
-        <button type="button" className="ghost" onClick={onExit}>
-          Save and quit
-        </button>
-      </div>
+            <button type="button" className="ghost" onClick={() => (setTeaching(null), setUid(null))}>
+              Back to the rewards
+            </button>
+          </div>
+        </Modal>
+      ) : (
+        <Modal title="Choose a reward" subtitle={REWARD_SUBTITLE[run.rewardFrom ?? 'skirmish'] ?? 'Take one.'} className="modal-wide">
+          <div className="card-row reward-cards">
+            {run.reward!.map((r, i) => {
+              const blocked = r.kind === 'recruit' && full;
+              const take = (
+                <button
+                  type="button"
+                  className="pxbtn"
+                  onClick={() => (r.kind === 'ability' ? setTeaching(i) : onChoose(i))}
+                  disabled={blocked}
+                  aria-label={`Take ${rewardName(r)}`}
+                >
+                  {r.kind === 'ability' ? 'Choose a piece' : 'Take'}
+                </button>
+              );
+              if (r.kind === 'ability') return <AbilityCard key={i} abilityId={r.abilityId} act={actNo} size="sm" footer={take} />;
+              if (r.kind === 'gold')
+                return <Card key={i} kind="recruit" name={`+${r.amount} gold`} fits="Gold" description={`Spend it at merchants or in battle. You have ${run.gold}g.`} art={<Paths paths={iconPixels('gold')} />} act={actNo} size="sm" footer={take} />;
+              if (r.kind === 'relic')
+                return <Card key={i} kind="relic" name={RELIC_BY_ID[r.id].name} fits="Relic · whole run" description={RELIC_BY_ID[r.id].description} art={<Paths paths={relicPaths(r.id)} />} act={actNo} size="sm" footer={take} />;
+              return (
+                <Card
+                  key={i}
+                  kind="recruit"
+                  name={`Free ${PIECE_LABEL[r.type].toLowerCase()}`}
+                  fits="Joins your army"
+                  description={blocked ? 'Your army is full.' : `A ${PIECE_LABEL[r.type].toLowerCase()} joins your army now.`}
+                  art={<PieceLayers layers={pieceLayers(r.type, 'white', [], actNo)} />}
+                  act={actNo}
+                  size="sm"
+                  footer={take}
+                />
+              );
+            })}
+          </div>
+          {message && <p className="shop-blocker">{message}</p>}
+          <button type="button" className={`ghost modal-cancel${confirmSkip ? ' confirm' : ''}`} onClick={() => (confirmSkip ? onSkip() : setConfirmSkip(true))}>
+            {confirmSkip ? 'Tap again to skip the reward' : 'Skip reward'}
+          </button>
+        </Modal>
+      )}
     </main>
   );
 }

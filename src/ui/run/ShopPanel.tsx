@@ -16,7 +16,7 @@ export interface ShopTarget {
 export interface ShopPanelProps {
   shop: ShopState;
   gold: number;
-  mode: 'battle' | 'camp';
+  mode: 'battle' | 'merchant';
   /** Why buying is unavailable now (browsing still works). */
   blocker: string | null;
   /** The piece purchases go to (selected on the board in battle, in the army list in camp). */
@@ -66,7 +66,7 @@ export function ShopPanel({ shop, gold, mode, blocker, target, armyCount, armyCa
         </button>
       </div>
       <p className="muted small shop-note">
-        {mode === 'battle' ? 'Buying anything ends your turn. Browsing is free.' : 'Free to use between battles.'}{' '}
+        {mode === 'battle' ? 'Buying anything ends your turn. Browsing is free.' : 'No turn cost at the merchant.'}{' '}
         {target ? (
           <>
             Buying for: <strong>{target.label}</strong>

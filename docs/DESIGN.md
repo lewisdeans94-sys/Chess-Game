@@ -19,21 +19,21 @@ A single-player roguelike built on chess. You fight a run of short, randomised s
 
 ## Core loop and run structure
 
-A run is three acts of battles, each act ending in a boss. Surviving pieces, their abilities, gold and relics carry from battle to battle.
+A run is three acts. Each act is a branching map (six floors of nodes, the boss on top, shown from the start); you choose your route node by node. Surviving pieces, their abilities, gold and relics carry through the run.
 
 1. Start a run with a starting army (king, 1 rook, 1 bishop, 1 knight, 3 pawns by default; unlockable alternatives).
-2. Fight a skirmish. Capture pieces for gold; the shop is open throughout.
-3. Win by checkmating the enemy king or capturing it if abilities make mate impossible. Lose if your king is captured or checkmated.
-4. After each win: interest is paid, a reward screen offers a choice (relic, recruit, or gold), then the next battle.
+2. Pick the next node on the map: skirmish, elite (tougher army, relic reward), merchant (the free shop), camp (recruit, drill or train a piece), mystery event, treasure, or a chess puzzle; then the boss.
+3. In a battle, capture pieces for gold; the in-battle shop is open throughout. Win by checkmating the enemy king or capturing it if abilities make mate impossible. Lose if your king is captured or checkmated.
+4. After each win: interest is paid and a reward is chosen (after a skirmish: usually a free ability, a recruit, and gold or a relic; after an elite or boss: a relic).
 5. Beat the Act 3 boss to win the run. Win or lose, earn meta currency.
 
 **Acts and boards**
 
-| Act | Board | Battles | Enemy army | Modifiers |
+| Act | Board | Map | Enemy army | Modifiers |
 | --- | --- | --- | --- | --- |
-| 1 | 5×5 | 3 + boss | 4–6 pieces | None |
-| 2 | 6×6 | 3 + boss | 6–9 pieces | 1 per battle |
-| 3 | 8×8 | 3 + boss | 9–14 pieces | 2 per battle |
+| 1 | 5×5 | 6 floors + boss | 4–6 pieces | None (elites: 1) |
+| 2 | 6×6 | 6 floors + boss | 6–9 pieces | 1 per battle (elites: 2) |
+| 3 | 8×8 | 6 floors + boss | 9–14 pieces | 2 per battle (elites: 3) |
 
 **Randomised skirmishes:** the board size is fixed per act; the layout is not. Each battle randomises starting positions within each side's back two ranks, and may place blocked squares (impassable) and hazard tiles (e.g. a square that destroys a pawn ending its move there). Generation must guarantee a fair, legal start: neither king in check, no immediate forced loss, and every piece with at least one legal move.
 
@@ -60,7 +60,7 @@ Gold is the run's single spendable currency and carries over in full between bat
 
 - Offers 4 ability slots and 1 recruit slot, rolled by rarity odds (see Abilities).
 - Reroll costs 2g; the first reroll each battle is free.
-- Between battles the shop is free to use.
+- Between battles, the shop is found at Merchant nodes on the map (free to use, 6 ability slots).
 - Mid-battle, opening the shop and buying anything uses your turn. Browsing without buying is free.
 - Purchased stock is replaced only on reroll or at the next battle.
 - Abilities are bought for a specific piece; each piece holds at most 2. Selling an ability refunds half its price.

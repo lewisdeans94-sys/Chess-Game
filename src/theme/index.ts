@@ -6,3 +6,4 @@ export * from './compose';
 export * from './cards';
 export * from './sounds';
 export * from './relics';
+export * from './mapArt';

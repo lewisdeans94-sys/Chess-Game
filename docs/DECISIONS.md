@@ -356,3 +356,27 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   allowed, as pawns can still capture onto another file. If no open layout turns up within the usual attempts, the
   battle is generated without terrain. Measured over 60 seeds per act: Acts 2–3 always keep terrain; Act 1 has terrain
   on about 62% of boards instead of 78%, because there one blocked pair in the single middle rank often traps a bishop.
+
+## The act map (UX review)
+
+- **Branching map per act** (chosen by the player over a fixed Balatro-style sequence): six floors, up to four lanes,
+  built from four random upward walks that never cross, then the boss, shown from the start. Floor 1 is always
+  skirmishes, floor 6 a camp or merchant (a rest stop before the boss), no elites before floor 3, never two merchants
+  in a row, at most two treasures, and every route has at least two battles before the boss. A run is now 9–21 battles
+  depending on route (about 3–5 per act plus bosses), close to the old 12.
+- **Battle modifiers are rolled with the map**, so a node's card shows them before you commit. Elites get one more
+  modifier than the act's battles and two more enemy pieces, and pay a choice of 3 relics plus bonus gold (4/6/8).
+- **The shop moved to Merchant nodes** (6 ability slots, 40% relic chance, free first reroll, no turn cost). The
+  in-battle shop stays as before. To keep the space between battles rewarding, skirmish rewards grew: three options,
+  usually a free ability (rolled with better odds than the shop, and only one some piece can learn; you choose the
+  piece), a recruit (or a second ability if the army is full), and gold (raised to 6/9/12) or sometimes a relic.
+- **Camp:** one choice: a free pawn, drill (a piece learns a random Common ability it can hold) or train (a pawn
+  becomes a knight or bishop; pawn-only abilities are refunded at half price, as with promotion). Can be skipped.
+- **Mystery events** are data (`content/map.ts`): eight short scenes with trade-offs (gold, abilities, relics, recruits,
+  losing a pawn or an ability, a 50/50 gamble). Choices you can't afford are shown greyed out with the reason. A
+  gamble pays its stake and, half the time, collects the win; one with no stake costs the win amount on a loss.
+- **Draws:** a drawn battle now counts as passed (no win gold, no reward); a drawn boss steps you back one node so you
+  must face it again on a fresh layout.
+- **Saves:** run saves are version 4. A version 3 run continues on a fresh map of its current act from floor 1; a
+  battle in progress finishes first.
+- **Puzzle nodes** are defined but switched off (`PUZZLE_NODES`) until the puzzle content lands.
