@@ -345,3 +345,14 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   closed), so an update never interrupts a battle.
 - **Hosting:** GitHub Pages via a workflow on `main`; any static host works (Netlify, Cloudflare Pages, itch.io as an
   HTML game) because all paths are relative.
+
+## Playtest feedback (after Phase 9 web release)
+
+- **No trapped pieces.** Battle generation now rejects any layout where terrain walls a piece in (`run/mobility.ts`).
+  Looking at terrain alone (no pieces, no abilities), every non-pawn piece on either side must be able to reach the
+  enemy half with its basic moves: sliders stop at blocked squares but may pass over hazards, knights jump but land
+  only on normal squares, nobody stops on a hazard. Pawns only need to be able to make their first step (a blocked
+  square, or a hazard they can't double-step over, directly ahead counts as trapped); terrain further up a file is
+  allowed, as pawns can still capture onto another file. If no open layout turns up within the usual attempts, the
+  battle is generated without terrain. Measured over 60 seeds per act: Acts 2–3 always keep terrain; Act 1 has terrain
+  on about 62% of boards instead of 78%, because there one blocked pair in the single middle rank often traps a bishop.

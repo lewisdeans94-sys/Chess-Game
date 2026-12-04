@@ -38,6 +38,7 @@ import {
   type Side,
   type Terrain,
 } from '../engine';
+import { isOpenLayout } from './mobility';
 
 /**
  * Battle generation (design: Randomised skirmishes). The board size is fixed per act; the layout
@@ -135,6 +136,8 @@ export interface GeneratedBattle {
 }
 
 const MAX_ATTEMPTS = 400;
+/** Extra attempts without terrain, used only if no open layout with terrain was found. */
+const FALLBACK_ATTEMPTS = 200;
 /** Attempts spent hoping for a 'full' layout before settling for 'noCapture'. */
 const FULL_ATTEMPTS = 60;
 const TIER_RANK: Record<FairnessTier, number> = { full: 2, noCapture: 1, basic: 0 };
@@ -273,7 +276,10 @@ export function generateBattle(spec: BattleSpec): GeneratedBattle {
   if (boss?.sideAbility) sideAbilities.black.push(boss.sideAbility);
 
   let best: { state: GameState; tier: FairnessTier; attempt: number } | null = null;
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  // Terrain may never trap a piece (see mobility.ts). If no open layout turns up, fall back to a
+  // board without terrain, which is always open.
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS + FALLBACK_ATTEMPTS; attempt++) {
+    const useTerrain = spec.terrain !== false && attempt <= MAX_ATTEMPTS;
     const whiteSquares = placeArmy(playerTypes, size, size, 'white', rng);
     const blackSquares = placeArmy(enemyArmy, size, size, 'black', rng);
     const white: PieceSetup[] = player.map((p, i) => {
@@ -285,7 +291,7 @@ export function generateBattle(spec: BattleSpec): GeneratedBattle {
     const black: PieceSetup[] = enemyArmy.map((type, i) => ({ type, side: 'black', square: blackSquares[i]! }));
     giveEnemyAbilities(black, ENEMY_ABILITY_COUNT[spec.act], difficulty.maxEnemyAbilityRarity, rng);
     applyEnemySetup(black, modifiers, boss, usurped, rng);
-    const terrain = spec.terrain === false ? {} : rollTerrain(spec.act, size, rng);
+    const terrain = useTerrain ? rollTerrain(spec.act, size, rng) : {};
     const state = createGame(
       withContentRules({
         width: size,
@@ -297,6 +303,7 @@ export function generateBattle(spec: BattleSpec): GeneratedBattle {
         sideAbilities,
       }),
     );
+    if (useTerrain && !isOpenLayout(state)) continue;
     const tier = fairnessTier(state);
     if (tier && (!best || TIER_RANK[tier] > TIER_RANK[best.tier])) best = { state, tier, attempt };
     if (best && (best.tier === 'full' || (best.tier === 'noCapture' && attempt >= FULL_ATTEMPTS))) break;
