@@ -75,3 +75,22 @@ export function defenderReply(state: GameState, movesLeft: number): Move | null 
   }
   return best;
 }
+
+/**
+ * Does `line` (the player's moves in from-to form) solve the puzzle against the defender's replies?
+ * Used by the run to check a reported solution.
+ */
+export function checkSolution(def: PuzzleDef, line: readonly string[]): boolean {
+  let state = puzzleState(def);
+  for (let i = 0; i < line.length; i++) {
+    const move = legalMoves(state).find((m) => moveName(state, m) === line[i]);
+    if (!move) return false;
+    const after = makeMove(state, move).state;
+    const status = puzzleProgress(def, state, after, i + 1);
+    if (status !== 'ongoing') return status === 'solved' && i === line.length - 1;
+    const reply = defenderReply(after, def.goal.kind === 'mate' ? def.goal.moves - i - 1 : 0);
+    if (!reply) return false;
+    state = makeMove(after, reply).state;
+  }
+  return false;
+}

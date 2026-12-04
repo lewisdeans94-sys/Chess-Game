@@ -22,7 +22,7 @@ A single-player roguelike built on chess. You fight a run of short, randomised s
 A run is three acts. Each act is a branching map (six floors of nodes, the boss on top, shown from the start); you choose your route node by node. Surviving pieces, their abilities, gold and relics carry through the run.
 
 1. Start a run with a starting army (king, 1 rook, 1 bishop, 1 knight, 3 pawns by default; unlockable alternatives).
-2. Pick the next node on the map: skirmish, elite (tougher army, relic reward), merchant (the free shop), camp (recruit, drill or train a piece), mystery event, treasure, or a chess puzzle; then the boss.
+2. Pick the next node on the map: skirmish, elite (tougher army, relic reward), merchant (the free shop), camp (recruit, drill or train a piece), mystery event, treasure, or a chess puzzle (a mate in 1 or 2 against a perfect defence, 3 tries, gold and a reward if solved); then the boss.
 3. In a battle, capture pieces for gold; the in-battle shop is open throughout. Win by checkmating the enemy king or capturing it if abilities make mate impossible. Lose if your king is captured or checkmated.
 4. After each win: interest is paid and a reward is chosen (after a skirmish: usually a free ability, a recruit, and gold or a relic; after an elite or boss: a relic).
 5. Beat the Act 3 boss to win the run. Win or lose, earn meta currency.

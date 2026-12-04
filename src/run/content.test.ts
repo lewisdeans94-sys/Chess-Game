@@ -139,7 +139,7 @@ describe('saves from the previous version', () => {
     );
     const migrated = migrateRun(v1);
     expect(migrated).not.toBeNull();
-    expect(migrated!.version).toBe(4);
+    expect(migrated!.version).toBe(5);
     expect(migrated!.map.act).toBe(1);
     expect(migrated!.relics).toEqual([]);
     expect(migrated!.tier).toBe(0);
@@ -152,7 +152,7 @@ describe('saves from the previous version', () => {
     // Version 2 (Phase 6) saves gain the meta-progression fields.
     const { id: _i, tier: _t, armyId: _ar, abilityPool: _p, startingRelic: _s, embers: _e, ...v2rest } = current;
     const v2 = migrateRun(JSON.parse(JSON.stringify({ ...v2rest, version: 2 })));
-    expect(v2).toMatchObject({ version: 4, tier: 0, armyId: 'standard', startingRelic: null, embers: null });
+    expect(v2).toMatchObject({ version: 5, tier: 0, armyId: 'standard', startingRelic: null, embers: null });
     expect(v2!.relics).toEqual(current.relics);
   });
 });

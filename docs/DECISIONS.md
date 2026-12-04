@@ -379,7 +379,7 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   must face it again on a fresh layout.
 - **Saves:** run saves are version 4. A version 3 run continues on a fresh map of its current act from floor 1; a
   battle in progress finishes first.
-- **Puzzle nodes** are defined but switched off (`PUZZLE_NODES`) until the puzzle content lands.
+- **Puzzle nodes** are on (see Puzzles and the tutorial below).
 - **Gold tags and danger marks.** With a piece selected, each capture square shows what it would pay ("+3g"), worked
   out by playing the capture in the engine, so abilities, relics and modifiers are always included. On your turn,
   your pieces that the enemy could capture next move get a small red corner (kings excluded; check has its own
@@ -391,3 +391,28 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   short hint) and a thumb bar fixed at the bottom: Shop, Pieces, Log, Menu, each opening a sheet from the bottom.
   Holding a piece or square opens the Pieces sheet on it. The board is sized so a turn never needs scrolling (checked
   on iPhone 13 and iPhone SE sizes). Wide landscape screens keep the side panel.
+
+## Puzzles and the tutorial
+
+- **Puzzle goals:** capture (any capture), safe (after your move the enemy has no capture of a non-king piece; uses
+  the same check as danger marks) and mate in N. A mate puzzle fails as soon as your move lets the enemy escape a
+  forced mate in the moves left, rather than only when the moves run out, so a wrong idea is caught at once.
+- **The defence is fixed:** the enemy plays the reply that holds out longest (ties go to the first in move order),
+  computed by an exhaustive forced-mate search rather than the AI, so every puzzle plays the same way each time and
+  the run can check a reported solution by replaying it (`solvePuzzle` refuses a line that doesn't solve it).
+- **Map puzzles were found by the engine:** random positions near a king on an edge, keeping only forced mates with
+  exactly one winning first move and no shorter mate, then picked by hand for quiet first moves and variety. Act 1
+  has mate-in-1s and 2s on 5×5, Acts 2 and 3 have mate-in-2s on 6×6 and 8×8; five need a movement ability (Amazon,
+  Long Knight, Ricochet, Steady Rook). The test suite proves every one. `npm run puzzles` finds more candidates.
+- **Puzzle nodes:** a puzzle of the act you haven't met this run (if any remain), 3 tries, then lost with nothing
+  (the winning first move is shown). Solving pays 6/9/12 gold plus the skirmish reward choice. Giving up is allowed.
+  Puzzles have the run's capture-gold rules for the gold tags but no relics, modifiers or your own abilities.
+- **Saves:** run saves are version 5 (puzzle in progress, puzzles met, puzzles solved). Version 4 runs carry on; their
+  current map has no puzzles, the next act's does.
+- **Tutorial ("How to play"):** three one-move lessons on 5×5 (capture for gold, step out of danger, mate in one),
+  using the same puzzle screen, unlimited tries. The menu offers it with a "New here?" callout until it is done or a
+  run exists. It is never forced.
+- **First-time tips:** one short banner the first time each situation appears (map, first battle, special squares,
+  elite, boss, merchant, camp, mystery, treasure, puzzle, free ability), dismissed with "Got it" and remembered in
+  local storage. "Show tips again" on the menu resets them. On board screens the banner sits at the bottom so it
+  never hides the top rank.

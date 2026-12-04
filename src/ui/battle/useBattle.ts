@@ -32,6 +32,10 @@ export interface BattleSource {
 export interface BattleHooks {
   /** Called with every new authoritative state (after each move or outside change), e.g. to auto-save. */
   onStateChange?(state: GameState): void;
+  /** Plays the enemy's moves instead of the AI worker (puzzles: a fixed, best defence). */
+  reply?(state: GameState): Move | null;
+  /** Called after each of the player's moves has played out; return true to end the game there (puzzles). */
+  onPlayerMove?(move: Move, before: GameState, after: GameState): boolean;
 }
 
 export type Phase = 'player' | 'animating' | 'ai' | 'over';
@@ -258,6 +262,11 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
     setPending(null);
     setLastMove({ from: move.from, to: move.to !== move.from ? move.to : (move.capture ?? move.target ?? move.from) });
     await animate(events, state, run);
+    if (run !== runRef.current) return;
+    if (before.turn === 'white' && hooksRef.current.onPlayerMove?.(move, before, state)) {
+      setPhase('over');
+      return;
+    }
     flow.current.continueTurn(state, run);
   };
 
@@ -270,6 +279,15 @@ export function useBattle(initial: BattleSource, speed: AnimationSpeed, hooks: B
 
   flow.current.aiTurn = async (state: GameState, run: number) => {
     setPhase('ai');
+    const reply = hooksRef.current.reply;
+    if (reply) {
+      await new Promise((r) => setTimeout(r, speedRef.current === 'instant' ? 0 : AI_MIN_THINK_MS));
+      if (run !== runRef.current) return;
+      const move = reply(state);
+      if (move) await flow.current.runMove(move, run);
+      else setPhase('player');
+      return;
+    }
     const client = clientRef.current;
     if (!client) return;
     const started = Date.now();

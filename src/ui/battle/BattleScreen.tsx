@@ -8,7 +8,7 @@ import { Board, PieceIcon } from './Board';
 import { statusText } from './describe';
 import { visibleSquares } from './fog';
 import { dangerSquares } from '../../run/previews';
-import { useBattle, type BattleSource } from './useBattle';
+import { useBattle, type BattleHooks, type BattleSource } from './useBattle';
 import type { AnimationSpeed } from './view';
 
 export interface Settings {
@@ -70,8 +70,8 @@ function AbilityList({ abilities }: { abilities: AbilityInstance[] }) {
   );
 }
 
-function turnLine(game: GameState, phase: string): string {
-  if (phase === 'over') return statusText(game.status);
+function turnLine(game: GameState, phase: string, overLine?: string): string {
+  if (phase === 'over') return overLine ?? statusText(game.status);
   if (phase === 'ai') return 'Enemy is thinking…';
   if (phase === 'animating') return 'Tap to skip';
   if (game.decree?.side === 'white') return game.decree.stage === 'first' ? 'Royal Decree: first of two moves' : 'Royal Decree: bonus move (can’t mate)';
@@ -91,6 +91,16 @@ export interface BattleScreenProps {
   footnote?: ReactNode;
   /** Buttons on the end-of-battle overlay. */
   renderOver(b: BattleController): ReactNode;
+  /** Replaces the whole end-of-battle overlay (puzzles). */
+  renderOverlay?(b: BattleController): ReactNode;
+  /** Replaces the idle hint under the board (puzzles show their goal). */
+  hint?: ReactNode;
+  /** Turn line once it's over, instead of the result (puzzles). */
+  overLine?: string;
+  /** Label of the leave button in the menu (default "Save and quit"). */
+  quitLabel?: string;
+  /** Puzzle and tutorial hooks (enemy reply, end after a move). */
+  hooks?: BattleHooks;
   /** Extra panel content (the run's shop). */
   renderExtra?(b: BattleController): ReactNode;
   /** The shop (beside the board on desktop, in the Shop sheet on phones). */
@@ -146,8 +156,26 @@ function Sheet({ kind, onClose, children }: { kind: SheetKind; onClose(): void; 
   );
 }
 
-export function BattleScreen({ source, settings, onSettings, onMenu, title, footnote, renderOver, renderExtra, renderShop, renderActions, onStateChange, tint }: BattleScreenProps) {
-  const b = useBattle(source, settings.speed, onStateChange ? { onStateChange } : {});
+export function BattleScreen({
+  source,
+  settings,
+  onSettings,
+  onMenu,
+  title,
+  footnote,
+  renderOver,
+  renderOverlay,
+  hint,
+  overLine,
+  quitLabel = 'Save and quit',
+  hooks,
+  renderExtra,
+  renderShop,
+  renderActions,
+  onStateChange,
+  tint,
+}: BattleScreenProps) {
+  const b = useBattle(source, settings.speed, { ...hooks, ...(onStateChange ? { onStateChange } : {}) });
   const [infoSquare, setInfoSquare] = useState<number | null>(null);
   const phone = usePhoneLayout();
   const [sheet, setSheet] = useState<SheetKind | null>(null);
@@ -217,7 +245,8 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
         {q?.kind === 'promotion' && (
           <PromotionDialog options={q.options} abilities={selectedPiece?.abilities ?? []} onPick={(p) => b.respond({ kind: 'promotion', piece: p })} onCancel={b.cancel} />
         )}
-        {b.phase === 'over' && (
+        {b.phase === 'over' && renderOverlay?.(b)}
+        {b.phase === 'over' && !renderOverlay && (
           <div className="overlay" role="dialog" aria-label="Battle over">
             <h2>{b.game.status.kind === 'win' ? (b.game.status.winner === 'white' ? 'Victory' : 'Defeat') : 'Draw'}</h2>
             <p>{statusText(b.game.status).split(': ')[1]}</p>
@@ -353,7 +382,7 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
       <div className="row wrap">
         {renderActions?.(b)}
         <button type="button" className="ghost" onClick={onMenu}>
-          Save and quit
+          {quitLabel}
         </button>
       </div>
       <p className="muted small">
@@ -384,23 +413,26 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
           </div>
           {actionButtons}
         </div>
-      )) || <p className="muted hint">{b.phase === 'player' ? 'Tap a piece to move it. Hold a piece or square for details.' : turnLine(b.game, b.phase)}</p>;
+      )) ||
+      (hint && b.phase !== 'over' ? <div className="hint puzzle-hint">{hint}</div> : null) || <p className="muted hint">{b.phase === 'player' ? 'Tap a piece to move it. Hold a piece or square for details.' : turnLine(b.game, b.phase, overLine)}</p>;
     return (
       <>
         <div className={rootClass} onPointerDownCapture={skipOnTap}>
           <header className="status-strip">
             <div className="strip-title">{title}</div>
             <div className="strip-turn" data-testid="turn">
-              {turnLine(b.game, b.phase)}
+              {turnLine(b.game, b.phase, overLine)}
             </div>
             {goldChip}
           </header>
           {boardArea}
           <div className="context-line">{context}</div>
           <nav className="thumb-bar" aria-label="Battle menu">
-            <button type="button" className={sheet === 'shop' ? 'on' : ''} onClick={() => setSheet(sheet === 'shop' ? null : 'shop')}>
-              Shop
-            </button>
+            {renderShop && (
+              <button type="button" className={sheet === 'shop' ? 'on' : ''} onClick={() => setSheet(sheet === 'shop' ? null : 'shop')}>
+                Shop
+              </button>
+            )}
             <button type="button" className={sheet === 'pieces' ? 'on' : ''} onClick={() => setSheet(sheet === 'pieces' ? null : 'pieces')}>
               Pieces
             </button>
@@ -447,7 +479,7 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
           <div className="stage-title">{title}</div>
           <div className="hud">
             <div className="hud-turn" data-testid="turn">
-              {turnLine(b.game, b.phase)}
+              {turnLine(b.game, b.phase, overLine)}
             </div>
             {goldChip}
           </div>
@@ -455,7 +487,8 @@ export function BattleScreen({ source, settings, onSettings, onMenu, title, foot
           {selectedInfo}
           {squareInfo}
           {pieceInfo}
-          {!q && !selectedPiece && !infoPiece && b.phase === 'player' && <p className="muted hint">Tap a piece to see its moves. Long-press (or right-click) any piece or special square to read about it.</p>}
+          {hint && <div className="hint puzzle-hint">{hint}</div>}
+          {!hint && !q && !selectedPiece && !infoPiece && b.phase === 'player' && <p className="muted hint">Tap a piece to see its moves. Long-press (or right-click) any piece or special square to read about it.</p>}
           {renderExtra?.(b)}
           {renderShop && (
             <details className="shop-wrap" open>

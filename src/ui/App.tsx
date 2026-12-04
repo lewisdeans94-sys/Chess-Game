@@ -13,6 +13,8 @@ import { RunSetup } from './meta/RunSetup';
 import { Unlocks } from './meta/Unlocks';
 import { loadProfile, loadRun, saveProfile, saveRun } from './save';
 import { embersText } from './meta/format';
+import { Tutorial } from './puzzle/Tutorial';
+import { resetTips, useSeenTips } from './tips';
 
 // Storage keys keep the working title's prefix so saves from before the rename still load.
 const SETTINGS_KEY = 'roguelike-chess:settings';
@@ -54,7 +56,13 @@ function randomSeed(): string {
   return Math.random().toString(36).slice(2, 8);
 }
 
-type Screen = { kind: 'menu' } | { kind: 'run'; run: RunState } | { kind: 'skirmish'; config: BattleConfig } | { kind: 'setup' } | { kind: 'unlocks'; back: 'menu' | 'setup' };
+type Screen =
+  | { kind: 'menu' }
+  | { kind: 'run'; run: RunState }
+  | { kind: 'skirmish'; config: BattleConfig }
+  | { kind: 'setup' }
+  | { kind: 'unlocks'; back: 'menu' | 'setup' }
+  | { kind: 'tutorial' };
 
 export function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -66,6 +74,7 @@ export function App() {
   const [seed, setSeed] = useState('');
   const [profile, setProfileState] = useState<ProfileState | null>(null);
   const profileRef = useRef<ProfileState | null>(null);
+  const seenTips = useSeenTips();
 
   const setProfile = (p: ProfileState) => {
     profileRef.current = p;
@@ -145,6 +154,10 @@ export function App() {
     );
   }
 
+  if (screen.kind === 'tutorial') {
+    return <Tutorial settings={settings} onSettings={updateSettings} onDone={() => setScreen({ kind: 'menu' })} onStartRun={() => setScreen({ kind: 'setup' })} />;
+  }
+
   if (screen.kind === 'skirmish') {
     return <SkirmishScreen config={screen.config} settings={settings} onSettings={updateSettings} onMenu={() => setScreen({ kind: 'menu' })} />;
   }
@@ -161,19 +174,42 @@ export function App() {
         </p>
       )}
 
+      {!seenTips.has('tutorial') && !saved && (
+        <section className="panel callout">
+          <p>
+            <strong>New here?</strong> Learn the basics in three one-move lessons (about a minute).
+          </p>
+          <button type="button" className="primary" onClick={() => setScreen({ kind: 'tutorial' })}>
+            How to play
+          </button>
+        </section>
+      )}
+
       <section className="menu-run">
         {saved && (
           <button type="button" className="primary" onClick={() => setScreen({ kind: 'run', run: saved })}>
             Continue run ·{' '}
-            {saved.phase === 'won' || saved.phase === 'lost' ? 'See results' : saved.phase === 'reward' ? 'Choose a reward' : stageLabel(saved)}
+            {saved.phase === 'won' || saved.phase === 'lost' ? 'See results' : saved.phase === 'reward' ? 'Choose a reward' : saved.phase === 'puzzle' ? 'Puzzle' : stageLabel(saved)}
           </button>
         )}
-        <button type="button" className={saved ? '' : 'primary'} disabled={!profile} onClick={() => setScreen({ kind: 'setup' })}>
+        <button type="button" className={saved || !seenTips.has('tutorial') ? '' : 'primary'} disabled={!profile} onClick={() => setScreen({ kind: 'setup' })}>
           {saved ? 'Start a new run (replaces the saved one)' : 'New run'}
         </button>
         <button type="button" disabled={!profile} onClick={() => setScreen({ kind: 'unlocks', back: 'menu' })}>
           Unlocks
         </button>
+        <div className="row wrap menu-help">
+          {(seenTips.has('tutorial') || saved) && (
+            <button type="button" className="ghost" onClick={() => setScreen({ kind: 'tutorial' })}>
+              How to play
+            </button>
+          )}
+          {seenTips.size > (seenTips.has('tutorial') ? 1 : 0) && (
+            <button type="button" className="ghost" onClick={resetTips}>
+              Show tips again
+            </button>
+          )}
+        </div>
       </section>
 
       <details className="quick-play">

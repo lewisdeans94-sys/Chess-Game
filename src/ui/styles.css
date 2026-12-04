@@ -1658,7 +1658,8 @@ button.action {
   bottom: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 8px;
   padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
   background: rgba(22, 15, 31, 0.95);
@@ -1727,4 +1728,83 @@ button.action {
 }
 .pxbtn.poor:disabled {
   color: #ffb3a8;
+}
+
+/* ---------- Tutorial, puzzles and first-time tips ---------- */
+.tip-banner {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 55;
+  width: min(560px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #2a2140;
+  color: #f6ead7;
+  border-radius: var(--radius);
+  box-shadow:
+    0 0 0 3px var(--gold),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+  font-size: 0.92rem;
+  line-height: 1.35;
+  animation: tip-in 0.25s ease-out;
+}
+.tip-banner strong {
+  color: var(--gold);
+  font-family: var(--pixel-font, inherit);
+}
+.tip-banner > div {
+  flex: 1;
+}
+.tip-banner button {
+  flex: none;
+}
+.tip-banner.bottom {
+  top: auto;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+}
+@media (min-width: 900px) and (orientation: landscape) {
+  .tip-banner.bottom {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+}
+@keyframes tip-in {
+  from {
+    transform: translate(-50%, -12px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tip-banner {
+    animation: none;
+  }
+}
+.callout {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  box-shadow: 0 0 0 3px var(--gold) !important;
+}
+.callout p {
+  margin: 0;
+}
+.menu-help {
+  justify-content: center;
+}
+.puzzle-hint {
+  line-height: 1.4;
+}
+.puzzle-title {
+  color: var(--gold);
+  font-family: var(--pixel-font, inherit);
+}
+.tutorial-panel {
+  display: grid;
+  gap: 12px;
+}
+.tutorial-panel p {
+  margin: 0;
 }

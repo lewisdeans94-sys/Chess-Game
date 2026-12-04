@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ABILITY_BY_ID, ACT_BOARD_SIZE, ELITE_BONUS_GOLD, ELITE_EXTRA_PIECES, MERCHANT_ABILITY_SLOTS, REWARD_GOLD, TREASURE_GOLD } from '../content';
+import { ABILITY_BY_ID, ACT_BOARD_SIZE, ELITE_BONUS_GOLD, ELITE_EXTRA_PIECES, MERCHANT_ABILITY_SLOTS, PUZZLE_BY_ID, PUZZLE_GOLD, PUZZLE_TRIES, REWARD_GOLD, TREASURE_GOLD } from '../content';
 import { isInCheck, kingsOf } from '../engine';
 import { isBattleNode, nodeById } from './map';
 import {
@@ -10,6 +10,7 @@ import {
   campProblem,
   chooseEvent,
   chooseReward,
+  failPuzzle,
   finishBattle,
   finishEvent,
   isRunState,
@@ -20,6 +21,7 @@ import {
   runGold,
   sellAbility,
   skipReward,
+  solvePuzzle,
   stageLabel,
   travel,
   travelOptions,
@@ -345,6 +347,49 @@ describe('treasure', () => {
   });
 });
 
+describe('puzzle nodes', () => {
+  it('give a puzzle of the act, and solving it pays gold and offers a reward', () => {
+    const run = atNode(newRun({ seed: 'puzzle' }), 'puzzle');
+    expect(run.phase).toBe('puzzle');
+    const def = PUZZLE_BY_ID[run.puzzle!.id]!;
+    expect(def.act).toBe(1);
+    expect(run.puzzlesSeen).toEqual([def.id]);
+    const solved = ok(solvePuzzle(run, def.solution));
+    expect(solved.phase).toBe('reward');
+    expect(solved.rewardFrom).toBe('puzzle');
+    expect(solved.gold).toBe(run.gold + PUZZLE_GOLD[1]);
+    expect(solved.stats.puzzlesSolved).toBe(1);
+    expect(solved.reward!.length).toBeGreaterThan(0);
+    expect(takeReward(solved).phase).toBe('map');
+  });
+
+  it('a wrong line is refused, and the last failed try sends you back to the map with nothing', () => {
+    let run = atNode(newRun({ seed: 'puzzle-fail' }), 'puzzle');
+    expect(solvePuzzle(run, ['a1a2']).ok).toBe(false);
+    for (let i = 1; i < PUZZLE_TRIES; i++) {
+      run = ok(failPuzzle(run));
+      expect(run.phase).toBe('puzzle');
+      expect(run.puzzle!.tries).toBe(i);
+    }
+    const lost = ok(failPuzzle(run));
+    expect(lost.phase).toBe('map');
+    expect(lost.puzzle).toBeNull();
+    expect(lost.gold).toBe(run.gold);
+  });
+
+  it('can be left (given up) for the map', () => {
+    const run = atNode(newRun({ seed: 'puzzle-leave' }), 'puzzle');
+    const left = ok(leaveNode(run));
+    expect(left.phase).toBe('map');
+    expect(left.puzzle).toBeNull();
+  });
+
+  it('appear on generated maps', () => {
+    const kinds = Array.from({ length: 12 }, (_, i) => newRun({ seed: `pz${i}` })).flatMap((r) => r.map.nodes.map((n) => n.kind));
+    expect(kinds).toContain('puzzle');
+  });
+});
+
 describe('the map along the way', () => {
   it('records the route and offers only the next floor', () => {
     let run = newRun({ seed: 'route' });
@@ -427,13 +472,29 @@ describe('shop during a battle (buying costs the turn)', () => {
   });
 });
 
+describe('saves from before puzzles', () => {
+  it('a version 4 run carries on, with no puzzle in progress', () => {
+    const current = toBattle(newRun({ seed: 'v4' }));
+    const { puzzle: _p, puzzlesSeen: _s, ...rest } = current;
+    const { puzzlesSolved: _n, ...stats } = current.stats;
+    const migrated = migrateRun(JSON.parse(JSON.stringify({ ...rest, stats, version: 4 })))!;
+    expect(migrated.version).toBe(5);
+    expect(migrated.phase).toBe('battle');
+    expect(migrated.puzzlesSeen).toEqual([]);
+    expect(migrated.stats.puzzlesSolved).toBe(0);
+    expect(end(migrated, WIN).phase).toBe('reward');
+  });
+});
+
 describe('saves from before the map', () => {
   it('a version 3 run in camp continues on a fresh map of its act', () => {
     const current = newRun({ seed: 'v3' });
     const { map: _map, rewardFrom: _rf, event: _ev, ...rest } = current;
     const v3 = { ...rest, version: 3, battleIndex: 2, phase: 'camp', act: 2 };
     const migrated = migrateRun(JSON.parse(JSON.stringify(v3)))!;
-    expect(migrated.version).toBe(4);
+    expect(migrated.version).toBe(5);
+    expect(migrated.puzzle).toBeNull();
+    expect(migrated.stats.puzzlesSolved).toBe(0);
     expect(migrated.phase).toBe('map');
     expect(migrated.map.act).toBe(2);
     expect(migrated.map.position).toBeNull();

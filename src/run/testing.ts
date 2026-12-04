@@ -34,7 +34,7 @@ export function takeReward(run: RunState, index = 0): RunState {
 
 /**
  * One step outside battle, with the simplest choice: travel (preferring battle nodes), leave a
- * merchant or camp, take a mystery's first available choice, take the first reward.
+ * merchant, camp or puzzle, take a mystery's first available choice, take the first reward.
  */
 export function step(run: RunState): RunState {
   switch (run.phase) {
@@ -45,6 +45,7 @@ export function step(run: RunState): RunState {
     }
     case 'merchant':
     case 'camp':
+    case 'puzzle':
       return ok(leaveNode(run));
     case 'event': {
       if (run.event!.outcome !== null) return ok(finishEvent(run));

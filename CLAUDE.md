@@ -22,6 +22,7 @@ npm run test:watch
 npm run typecheck   # app tsconfig + engine no-DOM tsconfig
 npm run build       # typecheck + production build
 npm run bench       # AI search speed (nodes, ms, nodes/s) on a few positions
+npm run puzzles     # find mate-puzzle candidates (ACT=1|2|3 MOVES=1|2 BUDGET=s ABILITIES=1), pick by hand
 npm run dev         # dev server, exposed on the LAN (--host): open the printed Network URL on a phone
 npm run preview     # serve the production build (with the service worker) to test install/offline
 npm run icons       # regenerate public/favicon.svg and public/icons/*.png from the pawn sprite
@@ -69,6 +70,7 @@ docs/
 | `sideAbilities.ts` | Side-wide abilities behind board relics, enemy modifiers and boss powers (never sold in the shop). |
 | `relics.ts`, `modifiers.ts`, `bosses.ts` | The 12 relics, 7 enemy modifiers and 3 bosses as data, plus their tuning constants. |
 | `map.ts` | Act map data: node kinds, weights, placement rules, elite/merchant/camp/treasure tuning, reward odds, mystery events. |
+| `puzzles.ts` | The tutorial's three lessons and the map puzzles (FEN, goal, solution), puzzle tries and gold. |
 | `meta.ts` | Meta-progression data: starting ability pool (24), unlock costs, starting armies, difficulty tiers, Ember formula. |
 | `rarities.ts` | Rarity table: count, shop odds, price, glow colour. |
 | `economy.ts` | Capture gold, battle-win gold, refund fraction. |
@@ -105,9 +107,10 @@ docs/
 | File | Role |
 | --- | --- |
 | `run/battle.ts` | `generateBattle(spec)`: act-sized board, player army (ids `p<uid>`), enemy army, mirrored blocked/hazard squares, tiered fairness incl. no mate in one. |
-| `run/run.ts` | The run as pure functions on plain-JSON `RunState` (v4): `newRun`, `travel` (enter a map node), `finishBattle`, `chooseReward`/`skipReward`, shop (`buyAbility`, `buyRecruit`, `rerollShop`, `sellAbility`, `buyBlocker`), `campAction`, `chooseEvent`/`finishEvent`, `leaveNode`, `updateBattle`. |
+| `run/run.ts` | The run as pure functions on plain-JSON `RunState` (v5): `newRun`, `travel` (enter a map node), `finishBattle`, `chooseReward`/`skipReward`, shop (`buyAbility`, `buyRecruit`, `rerollShop`, `sellAbility`, `buyBlocker`), `campAction`, `chooseEvent`/`finishEvent`, `solvePuzzle`/`failPuzzle`, `leaveNode`, `updateBattle`. |
 | `run/map.ts` | `generateActMap`: branching act map (6 floors, ≤4 lanes, no crossing paths, placement rules, modifiers per battle node), `reachableNodes`, `routes`. |
 | `run/events.ts` | Mystery event effects (`applyEventChoice`, `eventChoiceProblem`). |
+| `run/puzzle.ts` | Puzzles, pure: `puzzleState`, goal checks (`puzzleProgress`), `forcedMate`/`winningMoves`, the fixed defence (`defenderReply`), `checkSolution`. `puzzle.gen.test.ts` is the opt-in candidate generator. |
 | `run/mobility.ts` | `trappedPieces`/`isOpenLayout`: terrain may never wall a piece in (used by battle generation). |
 | `run/testing.ts` | Test helpers for runs (`toBattle`, `atNode`, `step`, `takeReward`, …). Only imported by tests. |
 | `run/skirmish.ts` | Quick-play battle (`createSkirmish`) built on `generateBattle`. |
@@ -124,7 +127,9 @@ docs/
 | `ui/sound.ts` | WebAudio player for the recipes: unlocked on the first tap, muted by the Sound setting, never throws. |
 | `ui/UpdatePrompt.tsx` | Installable-app status: "ready to play offline" once, "new version ready · Update / Later" after a deploy. |
 | `ui/Modal.tsx` | Centred pop-up for decisions you must make before carrying on (promotion, rewards); no backdrop dismiss. |
-| `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker. |
+| `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker (or a `reply` hook, and `onPlayerMove` to end early, for puzzles). |
+| `ui/puzzle/PuzzleScreen.tsx`, `Tutorial.tsx` | A puzzle on the battle screen (tries, solved/failed overlays) and How to play (intro, three lessons, wrap-up). |
+| `ui/tips.ts`, `ui/TipBanner.tsx` | First-time tips: texts, seen-set in localStorage, the dismissable banner. |
 | `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |
 | `ui/battle/view.ts` | Pure: board view model updated event by event; event durations. |
 | `ui/battle/describe.ts` | Pure: battle-log text for events and statuses. |

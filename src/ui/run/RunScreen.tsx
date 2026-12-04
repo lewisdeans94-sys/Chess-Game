@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BOSS_BY_ID, difficultyFor, DIFFICULTY_TIERS, MODIFIER_BY_ID, RELIC_BY_ID, tieredDifficulty } from '../../content';
+import { BOSS_BY_ID, difficultyFor, DIFFICULTY_TIERS, MODIFIER_BY_ID, PUZZLE_BY_ID, PUZZLE_GOLD, PUZZLE_TRIES, RELIC_BY_ID, tieredDifficulty } from '../../content';
 import type { AwardResult } from '../../meta/profile';
 import { getAbility, loadoutProblem, type GameEvent } from '../../engine';
 import {
@@ -12,7 +12,10 @@ import {
   rerollCost,
   lightLantern,
   chooseReward,
+  failPuzzle,
   finishBattle,
+  leaveNode,
+  solvePuzzle,
   rerollShop,
   runGold,
   sellAbility,
@@ -37,6 +40,8 @@ import { embersText } from '../meta/format';
 import { MapScreen } from './MapScreen';
 import { CampScreen, EventScreen, MerchantScreen } from './NodeScreens';
 import { ArmyList, PIECE_LABEL, RelicBar } from './parts';
+import { PuzzleScreen } from '../puzzle/PuzzleScreen';
+import { TipBanner } from '../TipBanner';
 
 export interface RunScreenProps {
   initial: RunState;
@@ -100,13 +105,57 @@ export function RunScreen({ initial, settings, onSettings, onExit, onNewRun, onR
         />
       );
     case 'map':
-      return <MapScreen run={run} act={act} message={message} onExit={onExit} />;
+      return (
+        <>
+          <MapScreen run={run} act={act} message={message} onExit={onExit} />
+          <TipBanner ids={['map']} />
+        </>
+      );
     case 'merchant':
-      return <MerchantScreen run={run} act={act} message={message} />;
+      return (
+        <>
+          <MerchantScreen run={run} act={act} message={message} />
+          <TipBanner ids={['merchant']} />
+        </>
+      );
     case 'camp':
-      return <CampScreen run={run} act={act} message={message} />;
+      return (
+        <>
+          <CampScreen run={run} act={act} message={message} />
+          <TipBanner ids={['camp']} />
+        </>
+      );
     case 'event':
-      return <EventScreen run={run} act={act} />;
+      return (
+        <>
+          <EventScreen run={run} act={act} />
+          <TipBanner ids={['mystery']} />
+        </>
+      );
+    case 'puzzle': {
+      const def = run.puzzle ? PUZZLE_BY_ID[run.puzzle.id] : undefined;
+      if (!def || !run.puzzle) return <MapScreen run={run} act={act} message={message} onExit={onExit} />;
+      return (
+        <>
+          <PuzzleScreen
+            def={def}
+            act={run.act}
+            settings={settings}
+            onSettings={onSettings}
+            title={`Act ${run.act} · Puzzle`}
+            triesLeft={PUZZLE_TRIES - run.puzzle.tries}
+            onSolved={(line) => {
+              if (act(solvePuzzle(runRef.current, line)).ok) playSound('coin');
+            }}
+            solvedLabel={`Take ${PUZZLE_GOLD[run.act]}g and a reward`}
+            onFailed={() => act(failPuzzle(runRef.current))}
+            onQuit={() => act(leaveNode(runRef.current))}
+            quitLabel="Give up"
+          />
+          <TipBanner placement="bottom" ids={['puzzle']} />
+        </>
+      );
+    }
     case 'won':
     case 'lost':
       return <RunSummary run={run} onNewRun={onNewRun} onExit={onExit} onRunEnded={onRunEnded} />;
@@ -159,7 +208,10 @@ function RunBattle({
     b.applyExternal(res.run.battle!.state, res.events as GameEvent[]);
   };
 
+  const terrain = battle.state.terrain.some((t) => t !== 'normal');
   return (
+    <>
+    <TipBanner placement="bottom" ids={['battle', terrain && 'terrain', battle.elite && 'elite', battle.boss && 'boss']} />
     <BattleScreen
       key={battle.seed}
       tint={boss?.tint}
@@ -281,6 +333,7 @@ function RunBattle({
         );
       }}
     />
+    </>
   );
 }
 
@@ -326,6 +379,7 @@ const REWARD_SUBTITLE: Record<string, string> = {
   elite: 'Elite defeated! Take a relic.',
   boss: 'Boss defeated! Take a relic, then on to the next act.',
   treasure: 'You found a chest. Take one.',
+  puzzle: 'Puzzle solved! Take one.',
 };
 
 /**
@@ -343,6 +397,7 @@ function RewardScreen({ run, onChoose, onSkip, message }: { run: RunState; onCho
   return (
     <main className="screen scene">
       <Backdrop act={actNo} />
+      <TipBanner ids={[run.rewardFrom === 'treasure' && 'treasure', run.reward?.some((r) => r.kind === 'ability') && 'freeAbility']} />
       {run.lastBattle && <BattleSummaryCard summary={run.lastBattle} />}
       <RelicBar relics={run.relics} />
       {teachId ? (
@@ -428,6 +483,11 @@ function RunSummary({ run, onNewRun, onExit, onRunEnded }: { run: RunState; onNe
         <li>
           Pieces lost <span>{s.piecesLost}</span>
         </li>
+        {s.puzzlesSolved > 0 && (
+          <li>
+            Puzzles solved <span>{s.puzzlesSolved}</span>
+          </li>
+        )}
         <li>
           Gold earned <span>{s.goldEarned}g</span>
         </li>

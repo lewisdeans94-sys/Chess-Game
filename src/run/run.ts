@@ -37,6 +37,10 @@ import {
   ARMY_BY_ID,
   DIFFICULTY_TIERS,
   EMBERS,
+  PUZZLE_BY_ID,
+  PUZZLE_GOLD,
+  PUZZLE_TRIES,
+  PUZZLES,
   type Act,
   type ArmyId,
   type BossId,
@@ -69,6 +73,7 @@ import {
 import { generateBattle, TEMPORARY_PIECE_PREFIX, type FairnessTier } from './battle';
 import { applyEventChoice, eventChoiceProblem } from './events';
 import { generateActMap, nodeById, reachableNodes, type ActMap, type MapNode } from './map';
+import { checkSolution } from './puzzle';
 
 /**
  * The run: three acts, each a branching map of nodes (battles, elites, merchants, camps, mysteries,
@@ -77,7 +82,7 @@ import { generateActMap, nodeById, reachableNodes, type ActMap, type MapNode } f
  * move and resumed exactly.
  */
 
-export const RUN_VERSION = 4;
+export const RUN_VERSION = 5;
 
 export type RecruitType = Exclude<PieceType, 'king'>;
 
@@ -102,6 +107,13 @@ export type RewardOption =
   | { kind: 'relic'; id: RelicId }
   /** A free ability: the player picks which piece learns it. */
   | { kind: 'ability'; abilityId: AbilityId };
+
+/** A puzzle node in progress. */
+export interface ActivePuzzle {
+  id: string;
+  /** Failed tries so far (PUZZLE_TRIES ends it). */
+  tries: number;
+}
 
 /** A mystery event in progress: its choice's outcome is shown before moving on. */
 export interface ActiveEvent {
@@ -159,13 +171,15 @@ export interface RunStats {
   piecesLost: number;
   goldEarned: number;
   movesPlayed: number;
+  puzzlesSolved: number;
 }
 
 /**
  * map: choosing the next node · battle · reward: choosing a reward (after a battle or at a treasure) ·
- * merchant: the free shop · camp: the rest stop · event: a mystery · won / lost: the run is over.
+ * merchant: the free shop · camp: the rest stop · event: a mystery · puzzle: a puzzle node ·
+ * won / lost: the run is over.
  */
-export type RunPhase = 'map' | 'battle' | 'reward' | 'merchant' | 'camp' | 'event' | 'won' | 'lost';
+export type RunPhase = 'map' | 'battle' | 'reward' | 'merchant' | 'camp' | 'event' | 'puzzle' | 'won' | 'lost';
 
 export interface RunState {
   version: typeof RUN_VERSION;
@@ -189,6 +203,9 @@ export interface RunState {
   /** What the current reward is for (shown on the reward screen). */
   rewardFrom: NodeKind | null;
   event: ActiveEvent | null;
+  puzzle: ActivePuzzle | null;
+  /** Puzzles already met this run (not offered again while others remain). */
+  puzzlesSeen: string[];
   interestCap: number;
   lastBattle: BattleSummary | null;
   stats: RunStats;
@@ -400,13 +417,10 @@ export interface NewRunOptions {
   abilityPool?: readonly AbilityId[];
 }
 
-/** Map options for an act: tier modifiers, and puzzles once their content exists. */
+/** The act map for an act and difficulty tier. */
 function mapFor(act: Act, tier: number, rng: Rng): ActMap {
-  return generateActMap(act, rng, { extraModifiers: DIFFICULTY_TIERS[tier]?.extraModifiers ?? 0, puzzles: PUZZLE_NODES });
+  return generateActMap(act, rng, { extraModifiers: DIFFICULTY_TIERS[tier]?.extraModifiers ?? 0, puzzles: true });
 }
-
-/** Puzzle nodes appear on maps (switched on with the puzzle content). */
-export const PUZZLE_NODES = false;
 
 export function newRun(opts: NewRunOptions): RunState {
   const armyId: ArmyId = opts.armyId ?? 'standard';
@@ -432,9 +446,11 @@ export function newRun(opts: NewRunOptions): RunState {
     reward: null,
     rewardFrom: null,
     event: null,
+    puzzle: null,
+    puzzlesSeen: [],
     interestCap: INTEREST_CAP,
     lastBattle: null,
-    stats: { battlesWon: 0, bossesBeaten: 0, enemiesCaptured: 0, piecesLost: 0, goldEarned: 0, movesPlayed: 0 },
+    stats: { battlesWon: 0, bossesBeaten: 0, enemiesCaptured: 0, piecesLost: 0, goldEarned: 0, movesPlayed: 0, puzzlesSolved: 0 },
     relics: [],
     abilitiesBought: 0,
     id: opts.id ?? `run:${opts.seed}`,
@@ -486,8 +502,14 @@ export function travel(run: RunState, nodeId: string): RunResult {
       });
       return { ok: true, run: { ...moved, rng, phase: 'reward', reward, rewardFrom: 'treasure' }, events: [] };
     }
-    case 'puzzle':
-      return fail('Puzzles are not available yet');
+    case 'puzzle': {
+      const { value: id, rng } = withRng(moved, (r) => {
+        const forAct = PUZZLES.filter((p) => p.act === moved.act);
+        const fresh = forAct.filter((p) => !moved.puzzlesSeen.includes(p.id));
+        return r.pick(fresh.length > 0 ? fresh : forAct).id;
+      });
+      return { ok: true, run: { ...moved, rng, phase: 'puzzle', puzzle: { id, tries: 0 }, puzzlesSeen: [...moved.puzzlesSeen, id] }, events: [] };
+    }
   }
 }
 
@@ -666,10 +688,34 @@ export function embersFor(run: Pick<RunState, 'stats' | 'tier'>, won: boolean): 
 // Merchant, camp and mystery nodes
 // ---------------------------------------------------------------------------
 
-/** Leave the merchant (or skip the camp) and go back to the map. */
+/** Leave the merchant, skip the camp or give up on a puzzle, and go back to the map. */
 export function leaveNode(run: RunState): RunResult {
-  if (run.phase !== 'merchant' && run.phase !== 'camp') return fail('Nothing to leave');
-  return { ok: true, run: { ...run, phase: 'map' }, events: [] };
+  if (run.phase !== 'merchant' && run.phase !== 'camp' && run.phase !== 'puzzle') return fail('Nothing to leave');
+  return { ok: true, run: { ...run, phase: 'map', puzzle: null }, events: [] };
+}
+
+/**
+ * Solve the current puzzle with `line`, the player's moves in from-to form. The run replays the
+ * line against the same defence to check it, then pays the puzzle's gold and offers a reward.
+ */
+export function solvePuzzle(run: RunState, line: readonly string[]): RunResult {
+  if (run.phase !== 'puzzle' || !run.puzzle) return fail('No puzzle here');
+  const def = PUZZLE_BY_ID[run.puzzle.id];
+  if (!def) return fail('Unknown puzzle');
+  if (!checkSolution(def, line)) return fail("That doesn't solve it");
+  const gold = PUZZLE_GOLD[run.act];
+  const stats = { ...run.stats, goldEarned: run.stats.goldEarned + gold, puzzlesSolved: run.stats.puzzlesSolved + 1 };
+  const solved: RunState = { ...run, gold: run.gold + gold, stats, puzzle: null };
+  const { value: reward, rng } = withRng(solved, (r) => rollRewards(solved, r, run.act, 'puzzle'));
+  return { ok: true, run: { ...solved, rng, phase: 'reward', reward, rewardFrom: 'puzzle' }, events: [] };
+}
+
+/** A failed try at the current puzzle. After the last try the puzzle is lost and the map returns. */
+export function failPuzzle(run: RunState): RunResult {
+  if (run.phase !== 'puzzle' || !run.puzzle) return fail('No puzzle here');
+  const tries = run.puzzle.tries + 1;
+  if (tries >= PUZZLE_TRIES) return { ok: true, run: { ...run, phase: 'map', puzzle: null }, events: [] };
+  return { ok: true, run: { ...run, puzzle: { ...run.puzzle, tries } }, events: [] };
 }
 
 export type CampChoice = { kind: 'recruit' } | { kind: 'drill'; uid: number } | { kind: 'train'; uid: number; type: (typeof CAMP_TRAIN_TYPES)[number] };
@@ -894,8 +940,15 @@ export function isRunState(value: unknown): value is RunState {
   return v.version === RUN_VERSION && typeof v.seed === 'string' && Array.isArray(v.army) && typeof v.phase === 'string';
 }
 
+/** A version 4 run (the act map, before puzzle nodes). */
+type RunV4 = Omit<RunState, 'version' | 'puzzle' | 'puzzlesSeen' | 'phase' | 'stats'> & {
+  version: 4;
+  phase: Exclude<RunPhase, 'puzzle'>;
+  stats: Omit<RunStats, 'puzzlesSolved'>;
+};
+
 /** A version 3 run (the linear "3 battles then the boss" acts, before the map). */
-type RunV3 = Omit<RunState, 'version' | 'map' | 'rewardFrom' | 'event' | 'battle' | 'phase' | 'lastBattle'> & {
+type RunV3 = Omit<RunV4, 'version' | 'map' | 'rewardFrom' | 'event' | 'battle' | 'phase' | 'lastBattle'> & {
   version: 3;
   battleIndex: number;
   phase: 'battle' | 'reward' | 'camp' | 'won' | 'lost';
@@ -906,12 +959,18 @@ type RunV3 = Omit<RunState, 'version' | 'map' | 'rewardFrom' | 'event' | 'battle
 /**
  * Bring an older save up to date (or return null if it can't be read). Version 1 saves (Phase 5)
  * predate relics, modifiers and side-wide abilities; version 3 saves predate the act map: they get
- * a fresh map for their act, starting from floor 1 (a battle in progress finishes first).
+ * a fresh map for their act, starting from floor 1 (a battle in progress finishes first). Version 4
+ * saves predate puzzle nodes: their map simply has none until the next act.
  */
 export function migrateRun(value: unknown): RunState | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Record<string, unknown> & { version?: number };
   if (v.version === RUN_VERSION) return isRunState(v) ? v : null;
+  if (v.version === 4 && typeof v.seed === 'string' && Array.isArray(v.army)) {
+    const old = v as unknown as RunV4;
+    const run: RunState = { ...old, version: RUN_VERSION, puzzle: null, puzzlesSeen: [], stats: { ...old.stats, puzzlesSolved: 0 } };
+    return isRunState(run) ? run : null;
+  }
   if (v.version === 3 && typeof v.seed === 'string' && Array.isArray(v.army)) {
     const old = v as unknown as RunV3;
     const { battleIndex: _index, ...rest } = old;
@@ -922,9 +981,9 @@ export function migrateRun(value: unknown): RunState | null {
           return { ...b, node: null, elite: false };
         })()
       : null;
-    return {
+    const v4: RunV4 = {
       ...rest,
-      version: RUN_VERSION,
+      version: 4,
       map,
       phase: old.phase === 'camp' ? 'map' : old.phase,
       battle,
@@ -932,6 +991,7 @@ export function migrateRun(value: unknown): RunState | null {
       event: null,
       lastBattle: old.lastBattle ? { ...old.lastBattle, bonusGold: 0 } : null,
     };
+    return migrateRun(v4);
   }
   if (v.version === 2 && typeof v.seed === 'string' && Array.isArray(v.army)) {
     const old = v as unknown as Omit<RunState, 'version' | 'id' | 'tier' | 'armyId' | 'abilityPool' | 'startingRelic' | 'embers'>;
