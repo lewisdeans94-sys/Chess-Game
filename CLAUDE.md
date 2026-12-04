@@ -209,3 +209,14 @@ Each phase ends with something playable and tested before the next begins.
 - Icons come from `scripts/make-icons.ts` (pure Node, no dependencies), drawn from the pawn sprite and Act 1 palette.
   Commit the generated files after running `npm run icons`.
 - `.github/workflows/deploy-pages.yml` tests, builds and publishes `dist/` to GitHub Pages on every push to `main`.
+
+## Notes and future ideas
+
+Ideas the owner wants kept for later patches (not started). Check here before planning new work.
+
+- **Classes** (later patch): the player picks a class at run setup. Each class has its own unique ability and its own
+  starting pieces. Likely builds on the starting armies (`content/meta.ts`, `ARMY_BY_ID`) and side-wide abilities
+  (`content/sideAbilities.ts`); needs design (which classes, their abilities, unlock costs, balance) before code.
+- **Deploys:** the repo's default branch is still `claude/optimistic-cannon-er6rmr`, so Pages only accepts deploys
+  from that branch. After merging into `main`, run the deploy workflow on that branch (workflow_dispatch) until the
+  owner makes `main` the default branch.
