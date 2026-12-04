@@ -416,3 +416,15 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   elite, boss, merchant, camp, mystery, treasure, puzzle, free ability), dismissed with "Got it" and remembered in
   local storage. "Show tips again" on the menu resets them. On board screens the banner sits at the bottom so it
   never hides the top rank.
+
+## Almanac and run history
+
+- **What counts as seen:** an ability once it is in a shop, offered as a reward, on one of your pieces or on any piece
+  in a battle you fight (so enemy and Berserker abilities count); a relic once owned, stocked or offered; a modifier
+  or boss once fought. It is noted as the run changes, so an abandoned run still counts. Unseen entries are dark
+  silhouettes that keep the card's rarity frame and the item's shape, as a hint. Abilities you have seen but not
+  unlocked for your shop say so.
+- **Run history** keeps the last 20 finished runs: result, where it ended, date, army, tier, Embers, stats, relics and
+  the final army. The date comes from the UI's clock (the profile functions stay pure and take it as an argument).
+  Runs replaced before they ended aren't recorded.
+- **Saves:** the profile stays version 1; loading fills in the Almanac and the new record fields for older profiles.

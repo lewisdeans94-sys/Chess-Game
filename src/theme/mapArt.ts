@@ -3,10 +3,13 @@
  * per node kind (the boss badge shows the boss's own piece). Pure: positions and states in, SVG
  * path data out, in map pixels.
  */
-import type { NodeKind } from '../content';
+import type { BossId, NodeKind } from '../content';
 import type { PieceType } from '../engine';
 import { composePiece, gridToPaths, type Grid, type PixelPath } from './compose';
 import { ACT_THEMES, ditherGradient, piecePalette, type ActNumber } from './palettes';
+
+/** The piece that stands for each boss (map badge, Almanac). */
+export const BOSS_PIECE: Record<BossId, PieceType> = { twinQueens: 'queen', necromancer: 'bishop', usurper: 'king' };
 
 export const MAP_WIDTH = 104;
 export const MAP_HEIGHT = 172;

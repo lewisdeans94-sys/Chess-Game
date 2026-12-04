@@ -1,14 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BOSS_BY_ACT, MODIFIER_BY_ID, NODE_BLURB, NODE_LABEL, type BossId } from '../../content';
-import type { PieceType } from '../../engine';
+import { BOSS_BY_ACT, MODIFIER_BY_ID, NODE_BLURB, NODE_LABEL } from '../../content';
 import { reachableNodes, type MapNode } from '../../run/map';
 import { armyCap, stageLabel, travel, type RunResult, type RunState } from '../../run/run';
-import { edgeKey, MAP_HEIGHT, MAP_WIDTH, mapNodePosition, mapNodeRadius, mapPixels, nodeBadgePixels, nodeRingPixels, type ActNumber } from '../../theme';
+import { BOSS_PIECE, edgeKey, MAP_HEIGHT, MAP_WIDTH, mapNodePosition, mapNodeRadius, mapPixels, nodeBadgePixels, nodeRingPixels, type ActNumber } from '../../theme';
 import { Backdrop } from '../Backdrop';
 import { Paths } from '../PixelArt';
 import { ArmyList, GoldChip, RelicBar } from './parts';
 
-const BOSS_PIECE: Record<BossId, PieceType> = { twinQueens: 'queen', necromancer: 'bishop', usurper: 'king' };
 const LEGEND = ['skirmish', 'elite', 'merchant', 'camp', 'mystery', 'treasure', 'puzzle'] as const;
 
 /** Whole-number scale for the map so its pixels stay crisp (like the board). */

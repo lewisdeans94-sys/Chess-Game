@@ -114,9 +114,9 @@ docs/
 | `run/mobility.ts` | `trappedPieces`/`isOpenLayout`: terrain may never wall a piece in (used by battle generation). |
 | `run/testing.ts` | Test helpers for runs (`toBattle`, `atNode`, `step`, `takeReward`, …). Only imported by tests. |
 | `run/skirmish.ts` | Quick-play battle (`createSkirmish`) built on `generateBattle`. |
-| `meta/profile.ts` | Profile as pure functions: `awardRun` (once per run id), unlocks, `setupProblem`, `runOptions` for `newRun`. |
+| `meta/profile.ts` | Profile as pure functions: `awardRun` (once per run id, adds the run to the history), unlocks, `noteSeen` (Almanac), `setupProblem`, `runOptions` for `newRun`. |
 | `ui/save.ts` | Auto-save of the run and the profile: IndexedDB, localStorage fallback, silent if storage is unavailable. |
-| `ui/meta/RunSetup.tsx`, `Unlocks.tsx` | Run setup (army, starting relic, tier) and the Ember unlock screen. |
+| `ui/meta/RunSetup.tsx`, `Unlocks.tsx`, `Almanac.tsx` | Run setup (army, starting relic, tier), the Ember unlock screen, and the Almanac (abilities, relics, enemies met, run history). |
 | `ui/run/RunScreen.tsx`, `ShopPanel.tsx` | Run screens by phase (battle with shop, reward, end-of-run summary) and the shared shop. |
 | `ui/run/MapScreen.tsx`, `NodeScreens.tsx`, `parts.tsx` | The act map (pixel art from `theme/mapArt.ts`, node card, Travel), merchant, camp and mystery screens, shared army list and relic chips. |
 | `content/armies.ts` | Board size per act, enemy army sizes and piece odds, default starting army, army caps. |

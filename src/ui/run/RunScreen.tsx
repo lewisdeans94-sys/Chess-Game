@@ -51,10 +51,12 @@ export interface RunScreenProps {
   onNewRun(): void;
   /** Bank a finished run's Embers in the profile (idempotent). */
   onRunEnded(run: RunState): AwardResult;
+  /** Every change to the run (the Almanac notes what it shows). */
+  onRunChange?(run: RunState): void;
 }
 
 /** Owns the run state, saves it after every change, and shows the screen for the current phase. */
-export function RunScreen({ initial, settings, onSettings, onExit, onNewRun, onRunEnded }: RunScreenProps) {
+export function RunScreen({ initial, settings, onSettings, onExit, onNewRun, onRunEnded, onRunChange }: RunScreenProps) {
   const [run, setRunState] = useState(initial);
   const runRef = useRef(run);
   const [message, setMessage] = useState('');
@@ -63,6 +65,7 @@ export function RunScreen({ initial, settings, onSettings, onExit, onNewRun, onR
     runRef.current = next;
     setRunState(next);
     void saveRun(next);
+    onRunChange?.(next);
   };
 
   /** Apply a run action; show its reason if it was refused. Returns the result. */

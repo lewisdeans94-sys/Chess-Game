@@ -3,7 +3,7 @@ import { Backdrop } from './Backdrop';
 import { setSoundEnabled, unlockAudio } from './sound';
 import '../content';
 import type { Act } from '../content';
-import { awardRun, newProfile, rememberSetup, runOptions, type AwardResult, type ProfileState, type RunSetup as RunSetupChoice } from '../meta/profile';
+import { awardRun, newProfile, noteSeen, rememberSetup, runOptions, type AwardResult, type ProfileState, type RunSetup as RunSetupChoice } from '../meta/profile';
 import { newRun, stageLabel, type RunState } from '../run/run';
 import { createSkirmish } from '../run/skirmish';
 import { BattleScreen, type Settings } from './battle/BattleScreen';
@@ -11,6 +11,7 @@ import type { BattleConfig, BattleSource } from './battle/useBattle';
 import { RunScreen } from './run/RunScreen';
 import { RunSetup } from './meta/RunSetup';
 import { Unlocks } from './meta/Unlocks';
+import { Almanac } from './meta/Almanac';
 import { loadProfile, loadRun, saveProfile, saveRun } from './save';
 import { embersText } from './meta/format';
 import { Tutorial } from './puzzle/Tutorial';
@@ -62,7 +63,8 @@ type Screen =
   | { kind: 'skirmish'; config: BattleConfig }
   | { kind: 'setup' }
   | { kind: 'unlocks'; back: 'menu' | 'setup' }
-  | { kind: 'tutorial' };
+  | { kind: 'tutorial' }
+  | { kind: 'almanac' };
 
 export function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -126,8 +128,16 @@ export function App() {
     setScreen({ kind: 'run', run });
   };
 
+  // The Almanac notes abilities, relics, modifiers and bosses as runs show them.
+  const onRunChange = (run: RunState) => {
+    const p = profileRef.current;
+    if (!p) return;
+    const next = noteSeen(p, run);
+    if (next !== p) setProfile(next);
+  };
+
   const onRunEnded = (run: RunState): AwardResult => {
-    const res = awardRun(profileRef.current ?? newProfile(), run);
+    const res = awardRun(profileRef.current ?? newProfile(), run, Date.now());
     if (!res.alreadyAwarded && res.earned > 0) setProfile(res.profile);
     return res;
   };
@@ -150,8 +160,13 @@ export function App() {
         onExit={() => setScreen({ kind: 'menu' })}
         onNewRun={() => setScreen({ kind: 'setup' })}
         onRunEnded={onRunEnded}
+        onRunChange={onRunChange}
       />
     );
+  }
+
+  if (screen.kind === 'almanac' && profile) {
+    return <Almanac profile={profile} onBack={() => setScreen({ kind: 'menu' })} />;
   }
 
   if (screen.kind === 'tutorial') {
@@ -195,9 +210,14 @@ export function App() {
         <button type="button" className={saved || !seenTips.has('tutorial') ? '' : 'primary'} disabled={!profile} onClick={() => setScreen({ kind: 'setup' })}>
           {saved ? 'Start a new run (replaces the saved one)' : 'New run'}
         </button>
-        <button type="button" disabled={!profile} onClick={() => setScreen({ kind: 'unlocks', back: 'menu' })}>
-          Unlocks
-        </button>
+        <div className="row menu-pair">
+          <button type="button" disabled={!profile} onClick={() => setScreen({ kind: 'unlocks', back: 'menu' })}>
+            Unlocks
+          </button>
+          <button type="button" disabled={!profile} onClick={() => setScreen({ kind: 'almanac' })}>
+            Almanac
+          </button>
+        </div>
         <div className="row wrap menu-help">
           {(seenTips.has('tutorial') || saved) && (
             <button type="button" className="ghost" onClick={() => setScreen({ kind: 'tutorial' })}>

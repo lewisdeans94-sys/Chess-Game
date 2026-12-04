@@ -7,6 +7,7 @@ import {
   awardRun,
   migrateProfile,
   newProfile,
+  noteSeen,
   rememberSetup,
   runOptions,
   setupProblem,
@@ -134,6 +135,48 @@ describe('profile', () => {
     expect(migrateProfile(JSON.parse(JSON.stringify(p)))).toEqual(p);
     expect(migrateProfile({ version: 9 })).toBeNull();
     expect(migrateProfile(null)).toBeNull();
+  });
+});
+
+describe('Almanac and history', () => {
+  it('notes the shop, your army and the enemy pieces in a battle, and stays the same object when nothing is new', () => {
+    const run = toBattle(newRun({ seed: 'seen' }));
+    const p = noteSeen(newProfile(), run);
+    for (const slot of run.shop.abilities) expect(p.seen.abilities).toContain(slot.abilityId);
+    const enemy = Object.values(run.battle!.state.pieces).flatMap((x) => (x.side === 'black' ? x.abilities.map((a) => a.id) : []));
+    for (const id of enemy) expect(p.seen.abilities).toContain(id);
+    expect(new Set(p.seen.abilities).size).toBe(p.seen.abilities.length);
+    expect(noteSeen(p, run)).toBe(p);
+  });
+
+  it('notes modifiers and bosses fought, and relics offered', () => {
+    const run = toBattle(newRun({ seed: 'seen-boss' }));
+    const staged: RunState = { ...run, battle: { ...run.battle!, modifiers: ['armoured'], bossId: 'twinQueens' }, shop: { ...run.shop, relic: { id: 'warChest', sold: false } } };
+    const p = noteSeen(newProfile(), staged);
+    expect(p.seen.modifiers).toEqual(['armoured']);
+    expect(p.seen.bosses).toEqual(['twinQueens']);
+    expect(p.seen.relics).toContain('warChest');
+  });
+
+  it('records a finished run in full, newest last, capped at 20', () => {
+    const run = end(newRun({ seed: 'record', id: 'rec-1' }), LOSS, 2);
+    const { profile } = awardRun(newProfile(), run, 1_700_000_000_000);
+    const rec = profile.history.at(-1)!;
+    expect(rec).toMatchObject({ id: 'rec-1', won: false, endedAt: 1_700_000_000_000, enemiesCaptured: 2, puzzlesSolved: 0 });
+    expect(rec.stage).toMatch(/^Act 1 · /);
+    expect(rec.army.length).toBeGreaterThan(0);
+    let p = profile;
+    for (let i = 0; i < 25; i++) p = awardRun(p, { ...run, id: `r${i}` }).profile;
+    expect(p.history).toHaveLength(20);
+    expect(p.history.at(-1)!.id).toBe('r24');
+  });
+
+  it('fills in the Almanac and fuller records for profiles saved before them', () => {
+    const { seen: _seen, ...old } = newProfile();
+    const oldRecord = { id: 'o', seed: 's', won: true, act: 3, battlesWon: 12, tier: 0, armyId: 'standard', embers: 30 };
+    const p = migrateProfile(JSON.parse(JSON.stringify({ ...old, history: [oldRecord] })))!;
+    expect(p.seen).toEqual({ abilities: [], relics: [], modifiers: [], bosses: [] });
+    expect(p.history[0]).toMatchObject({ ...oldRecord, endedAt: null, stage: '', relics: [], army: [] });
   });
 });
 
