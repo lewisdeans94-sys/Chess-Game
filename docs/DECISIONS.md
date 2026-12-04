@@ -345,3 +345,86 @@ ability effects, `check` (when the side now to move is in check), and `gameOver`
   closed), so an update never interrupts a battle.
 - **Hosting:** GitHub Pages via a workflow on `main`; any static host works (Netlify, Cloudflare Pages, itch.io as an
   HTML game) because all paths are relative.
+
+## Playtest feedback (after Phase 9 web release)
+
+- **No trapped pieces.** Battle generation now rejects any layout where terrain walls a piece in (`run/mobility.ts`).
+  Looking at terrain alone (no pieces, no abilities), every non-pawn piece on either side must be able to reach the
+  enemy half with its basic moves: sliders stop at blocked squares but may pass over hazards, knights jump but land
+  only on normal squares, nobody stops on a hazard. Pawns only need to be able to make their first step (a blocked
+  square, or a hazard they can't double-step over, directly ahead counts as trapped); terrain further up a file is
+  allowed, as pawns can still capture onto another file. If no open layout turns up within the usual attempts, the
+  battle is generated without terrain. Measured over 60 seeds per act: Acts 2–3 always keep terrain; Act 1 has terrain
+  on about 62% of boards instead of 78%, because there one blocked pair in the single middle rank often traps a bishop.
+
+## The act map (UX review)
+
+- **Branching map per act** (chosen by the player over a fixed Balatro-style sequence): six floors, up to four lanes,
+  built from four random upward walks that never cross, then the boss, shown from the start. Floor 1 is always
+  skirmishes, floor 6 a camp or merchant (a rest stop before the boss), no elites before floor 3, never two merchants
+  in a row, at most two treasures, and every route has at least two battles before the boss. A run is now 9–21 battles
+  depending on route (about 3–5 per act plus bosses), close to the old 12.
+- **Battle modifiers are rolled with the map**, so a node's card shows them before you commit. Elites get one more
+  modifier than the act's battles and two more enemy pieces, and pay a choice of 3 relics plus bonus gold (4/6/8).
+- **The shop moved to Merchant nodes** (6 ability slots, 40% relic chance, free first reroll, no turn cost). The
+  in-battle shop stays as before. To keep the space between battles rewarding, skirmish rewards grew: three options,
+  usually a free ability (rolled with better odds than the shop, and only one some piece can learn; you choose the
+  piece), a recruit (or a second ability if the army is full), and gold (raised to 6/9/12) or sometimes a relic.
+- **Camp:** one choice: a free pawn, drill (a piece learns a random Common ability it can hold) or train (a pawn
+  becomes a knight or bishop; pawn-only abilities are refunded at half price, as with promotion). Can be skipped.
+- **Mystery events** are data (`content/map.ts`): eight short scenes with trade-offs (gold, abilities, relics, recruits,
+  losing a pawn or an ability, a 50/50 gamble). Choices you can't afford are shown greyed out with the reason. A
+  gamble pays its stake and, half the time, collects the win; one with no stake costs the win amount on a loss.
+- **Draws:** a drawn battle now counts as passed (no win gold, no reward); a drawn boss steps you back one node so you
+  must face it again on a fresh layout.
+- **Saves:** run saves are version 4. A version 3 run continues on a fresh map of its current act from floor 1; a
+  battle in progress finishes first.
+- **Puzzle nodes** are on (see Puzzles and the tutorial below).
+- **Gold tags and danger marks.** With a piece selected, each capture square shows what it would pay ("+3g"), worked
+  out by playing the capture in the engine, so abilities, relics and modifiers are always included. On your turn,
+  your pieces that the enemy could capture next move get a small red corner (kings excluded; check has its own
+  highlight). It uses the enemy's legal captures, so vetoes like Shield Pawn and Fortify count, and under Fog of War
+  only visible enemies count. "Danger marks" is a setting, on by default. The AI's actual plan stays hidden (that is
+  the Fog Lantern's job).
+- **Phone battle layout.** Below a wide landscape screen, a battle is a status strip (stage, turn, gold), the board,
+  one context line (the current question, the selected piece with its ability buttons and a Details button, or a
+  short hint) and a thumb bar fixed at the bottom: Shop, Pieces, Log, Menu, each opening a sheet from the bottom.
+  Holding a piece or square opens the Pieces sheet on it. The board is sized so a turn never needs scrolling (checked
+  on iPhone 13 and iPhone SE sizes). Wide landscape screens keep the side panel.
+
+## Puzzles and the tutorial
+
+- **Puzzle goals:** capture (any capture), safe (after your move the enemy has no capture of a non-king piece; uses
+  the same check as danger marks) and mate in N. A mate puzzle fails as soon as your move lets the enemy escape a
+  forced mate in the moves left, rather than only when the moves run out, so a wrong idea is caught at once.
+- **The defence is fixed:** the enemy plays the reply that holds out longest (ties go to the first in move order),
+  computed by an exhaustive forced-mate search rather than the AI, so every puzzle plays the same way each time and
+  the run can check a reported solution by replaying it (`solvePuzzle` refuses a line that doesn't solve it).
+- **Map puzzles were found by the engine:** random positions near a king on an edge, keeping only forced mates with
+  exactly one winning first move and no shorter mate, then picked by hand for quiet first moves and variety. Act 1
+  has mate-in-1s and 2s on 5×5, Acts 2 and 3 have mate-in-2s on 6×6 and 8×8; five need a movement ability (Amazon,
+  Long Knight, Ricochet, Steady Rook). The test suite proves every one. `npm run puzzles` finds more candidates.
+- **Puzzle nodes:** a puzzle of the act you haven't met this run (if any remain), 3 tries, then lost with nothing
+  (the winning first move is shown). Solving pays 6/9/12 gold plus the skirmish reward choice. Giving up is allowed.
+  Puzzles have the run's capture-gold rules for the gold tags but no relics, modifiers or your own abilities.
+- **Saves:** run saves are version 5 (puzzle in progress, puzzles met, puzzles solved). Version 4 runs carry on; their
+  current map has no puzzles, the next act's does.
+- **Tutorial ("How to play"):** three one-move lessons on 5×5 (capture for gold, step out of danger, mate in one),
+  using the same puzzle screen, unlimited tries. The menu offers it with a "New here?" callout until it is done or a
+  run exists. It is never forced.
+- **First-time tips:** one short banner the first time each situation appears (map, first battle, special squares,
+  elite, boss, merchant, camp, mystery, treasure, puzzle, free ability), dismissed with "Got it" and remembered in
+  local storage. "Show tips again" on the menu resets them. On board screens the banner sits at the bottom so it
+  never hides the top rank.
+
+## Almanac and run history
+
+- **What counts as seen:** an ability once it is in a shop, offered as a reward, on one of your pieces or on any piece
+  in a battle you fight (so enemy and Berserker abilities count); a relic once owned, stocked or offered; a modifier
+  or boss once fought. It is noted as the run changes, so an abandoned run still counts. Unseen entries are dark
+  silhouettes that keep the card's rarity frame and the item's shape, as a hint. Abilities you have seen but not
+  unlocked for your shop say so.
+- **Run history** keeps the last 20 finished runs: result, where it ended, date, army, tier, Embers, stats, relics and
+  the final army. The date comes from the UI's clock (the profile functions stay pure and take it as an argument).
+  Runs replaced before they ended aren't recorded.
+- **Saves:** the profile stays version 1; loading fills in the Almanac and the new record fields for older profiles.

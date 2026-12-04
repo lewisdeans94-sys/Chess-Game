@@ -43,4 +43,4 @@ export const SHOP_ABILITY_SLOTS = 4;
 export const REROLL_COST = 2;
 
 /** Gold offered as a post-battle reward, by act (doubled after a boss). */
-export const REWARD_GOLD = { 1: 4, 2: 6, 3: 8 } as const;
+export const REWARD_GOLD = { 1: 6, 2: 9, 3: 12 } as const;

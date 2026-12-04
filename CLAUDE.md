@@ -22,6 +22,7 @@ npm run test:watch
 npm run typecheck   # app tsconfig + engine no-DOM tsconfig
 npm run build       # typecheck + production build
 npm run bench       # AI search speed (nodes, ms, nodes/s) on a few positions
+npm run puzzles     # find mate-puzzle candidates (ACT=1|2|3 MOVES=1|2 BUDGET=s ABILITIES=1), pick by hand
 npm run dev         # dev server, exposed on the LAN (--host): open the printed Network URL on a phone
 npm run preview     # serve the production build (with the service worker) to test install/offline
 npm run icons       # regenerate public/favicon.svg and public/icons/*.png from the pawn sprite
@@ -68,6 +69,8 @@ docs/
 | `abilities.ts` | All 36 abilities as `AbilityDef`s (data + hooks). These are the shop pool. |
 | `sideAbilities.ts` | Side-wide abilities behind board relics, enemy modifiers and boss powers (never sold in the shop). |
 | `relics.ts`, `modifiers.ts`, `bosses.ts` | The 12 relics, 7 enemy modifiers and 3 bosses as data, plus their tuning constants. |
+| `map.ts` | Act map data: node kinds, weights, placement rules, elite/merchant/camp/treasure tuning, reward odds, mystery events. |
+| `puzzles.ts` | The tutorial's three lessons and the map puzzles (FEN, goal, solution), puzzle tries and gold. |
 | `meta.ts` | Meta-progression data: starting ability pool (24), unlock costs, starting armies, difficulty tiers, Ember formula. |
 | `rarities.ts` | Rarity table: count, shop odds, price, glow colour. |
 | `economy.ts` | Capture gold, battle-win gold, refund fraction. |
@@ -85,6 +88,7 @@ docs/
 | `compose.ts` | `composePiece` / `composeItem`: sprite + items → layers of SVG path data in 18×18 square pixels; `placeItems`. |
 | `sounds.ts` | Chiptune sound recipes (tones as data) and `soundForEvent` (engine event → sound). |
 | `cards.ts` | Card frames (36×56 card pixels) per rarity, relic and recruit; art-window backdrop; gold icon. |
+| `mapArt.ts` | Act map pixel art: sky, dotted paths, node badges with icons, the boss's piece; node positions. |
 | `relics.ts` | `RELIC_ART`: a pixel icon for each of the 12 relics (a test checks they all exist), `relicPixels`. |
 
 ### AI modules (`src/ai`)
@@ -103,12 +107,18 @@ docs/
 | File | Role |
 | --- | --- |
 | `run/battle.ts` | `generateBattle(spec)`: act-sized board, player army (ids `p<uid>`), enemy army, mirrored blocked/hazard squares, tiered fairness incl. no mate in one. |
-| `run/run.ts` | The run as pure functions on plain-JSON `RunState`: `newRun`, `finishBattle`, `chooseReward`, `continueRun`, shop (`buyAbility`, `buyRecruit`, `rerollShop`, `sellAbility`, `buyBlocker`), `skipReward`, `updateBattle`. |
+| `run/run.ts` | The run as pure functions on plain-JSON `RunState` (v5): `newRun`, `travel` (enter a map node), `finishBattle`, `chooseReward`/`skipReward`, shop (`buyAbility`, `buyRecruit`, `rerollShop`, `sellAbility`, `buyBlocker`), `campAction`, `chooseEvent`/`finishEvent`, `solvePuzzle`/`failPuzzle`, `leaveNode`, `updateBattle`. |
+| `run/map.ts` | `generateActMap`: branching act map (6 floors, ≤4 lanes, no crossing paths, placement rules, modifiers per battle node), `reachableNodes`, `routes`. |
+| `run/events.ts` | Mystery event effects (`applyEventChoice`, `eventChoiceProblem`). |
+| `run/puzzle.ts` | Puzzles, pure: `puzzleState`, goal checks (`puzzleProgress`), `forcedMate`/`winningMoves`, the fixed defence (`defenderReply`), `checkSolution`. `puzzle.gen.test.ts` is the opt-in candidate generator. |
+| `run/mobility.ts` | `trappedPieces`/`isOpenLayout`: terrain may never wall a piece in (used by battle generation). |
+| `run/testing.ts` | Test helpers for runs (`toBattle`, `atNode`, `step`, `takeReward`, …). Only imported by tests. |
 | `run/skirmish.ts` | Quick-play battle (`createSkirmish`) built on `generateBattle`. |
-| `meta/profile.ts` | Profile as pure functions: `awardRun` (once per run id), unlocks, `setupProblem`, `runOptions` for `newRun`. |
+| `meta/profile.ts` | Profile as pure functions: `awardRun` (once per run id, adds the run to the history), unlocks, `noteSeen` (Almanac), `setupProblem`, `runOptions` for `newRun`. |
 | `ui/save.ts` | Auto-save of the run and the profile: IndexedDB, localStorage fallback, silent if storage is unavailable. |
-| `ui/meta/RunSetup.tsx`, `Unlocks.tsx` | Run setup (army, starting relic, tier) and the Ember unlock screen. |
-| `ui/run/RunScreen.tsx`, `ShopPanel.tsx` | Run screens by phase (battle with shop, reward, camp, end-of-run summary) and the shared shop. |
+| `ui/meta/RunSetup.tsx`, `Unlocks.tsx`, `Almanac.tsx` | Run setup (army, starting relic, tier), the Ember unlock screen, and the Almanac (abilities, relics, enemies met, run history). |
+| `ui/run/RunScreen.tsx`, `ShopPanel.tsx` | Run screens by phase (battle with shop, reward, end-of-run summary) and the shared shop. |
+| `ui/run/MapScreen.tsx`, `NodeScreens.tsx`, `parts.tsx` | The act map (pixel art from `theme/mapArt.ts`, node card, Travel), merchant, camp and mystery screens, shared army list and relic chips. |
 | `content/armies.ts` | Board size per act, enemy army sizes and piece odds, default starting army, army caps. |
 | `ui/App.tsx` | Menu (continue/new run, quick skirmish, seed), settings persistence, quick-play wrapper. |
 | `ui/PixelArt.tsx` | Memoised pixel pieces, items and relic icons as SVG (`PixelPiece`, `PixelItem`, `PixelRelic`, `PieceLayers`). |
@@ -117,12 +127,15 @@ docs/
 | `ui/sound.ts` | WebAudio player for the recipes: unlocked on the first tap, muted by the Sound setting, never throws. |
 | `ui/UpdatePrompt.tsx` | Installable-app status: "ready to play offline" once, "new version ready · Update / Later" after a deploy. |
 | `ui/Modal.tsx` | Centred pop-up for decisions you must make before carrying on (promotion, rewards); no backdrop dismiss. |
-| `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker. |
+| `ui/battle/useBattle.ts` | Battle controller: selection, choice narrowing, animation queue (skippable), AI turns via the worker (or a `reply` hook, and `onPlayerMove` to end early, for puzzles). |
+| `ui/puzzle/PuzzleScreen.tsx`, `Tutorial.tsx` | A puzzle on the battle screen (tries, solved/failed overlays) and How to play (intro, three lessons, wrap-up). |
+| `ui/tips.ts`, `ui/TipBanner.tsx` | First-time tips: texts, seen-set in localStorage, the dismissable banner. |
 | `ui/battle/choices.ts` | Pure: narrow candidate moves by asking only ambiguous questions (ability, promotion, target, capture, rider). |
 | `ui/battle/view.ts` | Pure: board view model updated event by event; event durations. |
 | `ui/battle/describe.ts` | Pure: battle-log text for events and statuses. |
 | `ui/battle/fog.ts` | Pure: Fog of War visibility (display only). |
-| `ui/battle/Board.tsx`, `BattleScreen.tsx` | SVG board (tap, long-press/right-click info) and the panel (HUD, prompts, ability actions, log, settings). |
+| `run/previews.ts` | Pure: gold a capture would pay (`captureGold`, via the engine) and danger marks (`dangerSquares`). |
+| `ui/battle/Board.tsx`, `BattleScreen.tsx` | SVG board (tap, long-press/right-click info, gold tags, danger marks) and the battle screen: side panel on wide landscape screens; on phones a status strip, the board, one context line and a thumb bar (Shop, Pieces, Log, Menu) opening bottom sheets. |
 | `ui/styles.css` | Theme tokens (dark default, light variant), pixel buttons/chips/cards, layout, effects, reduced-motion rules. |
 
 ## Coding conventions

@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "BENCH=1 vitest run src/ai/search.perf.test.ts --silent=false",
+    "puzzles": "GEN=1 vitest run src/run/puzzle.gen.test.ts --silent=false --reporter=dot",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.engine.json --noEmit",
     "icons": "node --experimental-strip-types --no-warnings scripts/make-icons.ts"
   },

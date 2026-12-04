@@ -23,3 +23,5 @@ export * from './modifiers';
 export * from './bosses';
 export * from './armies';
 export * from './meta';
+export * from './map';
+export * from './puzzles';

@@ -9,10 +9,12 @@ import {
   STARTING_RELIC_UNLOCK_COST,
   type Act,
   type ArmyId,
+  type BossId,
+  type ModifierId,
   type RelicId,
 } from '../content';
-import type { AbilityId } from '../engine';
-import type { NewRunOptions, RunState } from '../run/run';
+import { piecesInBoardOrder, type AbilityId, type PieceType } from '../engine';
+import { stageLabel, type NewRunOptions, type RunState } from '../run/run';
 
 /**
  * The player's profile across runs (design: Meta-progression): Embers, unlocks and difficulty
@@ -32,6 +34,26 @@ export interface RunRecord {
   tier: number;
   armyId: ArmyId;
   embers: number;
+  /** When it ended (ms since 1970, from the UI's clock), or null if unknown. */
+  endedAt: number | null;
+  /** Where it ended, e.g. "Act 2 · Floor 4" (empty for records from older saves). */
+  stage: string;
+  bossesBeaten: number;
+  enemiesCaptured: number;
+  piecesLost: number;
+  goldEarned: number;
+  puzzlesSolved: number;
+  relics: RelicId[];
+  /** The army at the end (the survivors of the last battle when the run was lost). */
+  army: { type: PieceType; abilities: AbilityId[] }[];
+}
+
+/** What the player has come across (the Almanac shows the rest as silhouettes). */
+export interface AlmanacSeen {
+  abilities: AbilityId[];
+  relics: RelicId[];
+  modifiers: ModifierId[];
+  bosses: BossId[];
 }
 
 export interface RunSetup {
@@ -60,6 +82,7 @@ export interface ProfileState {
   history: RunRecord[];
   /** The last setup used, preselected next time. */
   lastSetup: RunSetup;
+  seen: AlmanacSeen;
 }
 
 export type ProfileResult = { ok: true; profile: ProfileState } | { ok: false; reason: string };
@@ -78,6 +101,46 @@ export function newProfile(): ProfileState {
     awardedRuns: [],
     history: [],
     lastSetup: { armyId: 'standard', startingRelic: null, tier: 0 },
+    seen: { abilities: [], relics: [], modifiers: [], bosses: [] },
+  };
+}
+
+/** Add what this run shows the player (shop, rewards, army, enemies, battles) to the Almanac. Returns the same profile if nothing is new. */
+export function noteSeen(profile: ProfileState, run: RunState): ProfileState {
+  const abilities = new Set<AbilityId>();
+  const relics = new Set<RelicId>(run.relics);
+  for (const p of [...run.army, ...run.pending]) for (const a of p.abilities) abilities.add(a.id);
+  for (const slot of run.shop.abilities) abilities.add(slot.abilityId);
+  if (run.shop.relic) relics.add(run.shop.relic.id);
+  for (const r of run.reward ?? []) {
+    if (r.kind === 'ability') abilities.add(r.abilityId);
+    if (r.kind === 'relic') relics.add(r.id);
+  }
+  const modifiers = new Set<ModifierId>();
+  const bosses = new Set<BossId>();
+  if (run.battle) {
+    const state = run.battle.state;
+    for (const side of ['white', 'black'] as const) for (const p of piecesInBoardOrder(state, side)) for (const a of p.abilities) if (ABILITY_BY_ID[a.id]) abilities.add(a.id);
+    for (const m of run.battle.modifiers) modifiers.add(m);
+    if (run.battle.bossId) bosses.add(run.battle.bossId);
+  }
+  const seen = profile.seen;
+  const fresh = <T>(have: readonly T[], found: Set<T>) => [...found].filter((x) => !have.includes(x));
+  const add = {
+    abilities: fresh(seen.abilities, abilities),
+    relics: fresh(seen.relics, relics),
+    modifiers: fresh(seen.modifiers, modifiers),
+    bosses: fresh(seen.bosses, bosses),
+  };
+  if (add.abilities.length + add.relics.length + add.modifiers.length + add.bosses.length === 0) return profile;
+  return {
+    ...profile,
+    seen: {
+      abilities: [...seen.abilities, ...add.abilities],
+      relics: [...seen.relics, ...add.relics],
+      modifiers: [...seen.modifiers, ...add.modifiers],
+      bosses: [...seen.bosses, ...add.bosses],
+    },
   };
 }
 
@@ -90,17 +153,38 @@ export interface AwardResult {
   alreadyAwarded: boolean;
 }
 
-/** Bank a finished run's Embers and progress. Safe to call more than once for the same run. */
-export function awardRun(profile: ProfileState, run: RunState): AwardResult {
+/**
+ * Bank a finished run's Embers and progress, and add it to the history. Safe to call more than once
+ * for the same run. `endedAt` is the UI's clock (the profile itself never reads one).
+ */
+export function awardRun(profile: ProfileState, run: RunState, endedAt: number | null = null): AwardResult {
   if (!run.embers || (run.phase !== 'won' && run.phase !== 'lost')) return { profile, earned: 0, tierUnlocked: null, alreadyAwarded: false };
   if (profile.awardedRuns.includes(run.id)) return { profile, earned: 0, tierUnlocked: null, alreadyAwarded: true };
   const won = run.phase === 'won';
   const earned = run.embers.total;
   // Winning on your highest tier opens the next one.
   const opens = won && run.tier >= profile.tierUnlocked && profile.tierUnlocked < DIFFICULTY_TIERS.length - 1 ? profile.tierUnlocked + 1 : null;
-  const record: RunRecord = { id: run.id, seed: run.seed, won, act: run.act, battlesWon: run.stats.battlesWon, tier: run.tier, armyId: run.armyId, embers: earned };
+  const record: RunRecord = {
+    id: run.id,
+    seed: run.seed,
+    won,
+    act: run.act,
+    battlesWon: run.stats.battlesWon,
+    tier: run.tier,
+    armyId: run.armyId,
+    embers: earned,
+    endedAt,
+    stage: won ? 'Victory' : stageLabel(run),
+    bossesBeaten: run.stats.bossesBeaten,
+    enemiesCaptured: run.stats.enemiesCaptured,
+    piecesLost: run.stats.piecesLost,
+    goldEarned: run.stats.goldEarned,
+    puzzlesSolved: run.stats.puzzlesSolved,
+    relics: [...run.relics],
+    army: run.army.map((p) => ({ type: p.type, abilities: p.abilities.map((a) => a.id) })),
+  };
   const next: ProfileState = {
-    ...profile,
+    ...noteSeen(profile, run),
     embers: profile.embers + earned,
     embersEarned: profile.embersEarned + earned,
     runsPlayed: profile.runsPlayed + 1,
@@ -169,11 +253,25 @@ export function rememberSetup(profile: ProfileState, setup: RunSetup): ProfileSt
   return { ...profile, lastSetup: setup };
 }
 
+const EMPTY_RECORD: Omit<RunRecord, 'id' | 'seed' | 'won' | 'act' | 'battlesWon' | 'tier' | 'armyId' | 'embers'> = {
+  endedAt: null,
+  stage: '',
+  bossesBeaten: 0,
+  enemiesCaptured: 0,
+  piecesLost: 0,
+  goldEarned: 0,
+  puzzlesSolved: 0,
+  relics: [],
+  army: [],
+};
+
 /** Load a saved profile (or null if unreadable). */
 export function migrateProfile(value: unknown): ProfileState | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Partial<ProfileState>;
   if (v.version !== PROFILE_VERSION || typeof v.embers !== 'number' || !Array.isArray(v.abilityPool)) return null;
-  // Fill any fields a future version might have dropped, keeping what's there.
-  return { ...newProfile(), ...v } as ProfileState;
+  // Fill fields added since the profile was saved (the Almanac, fuller run records), keeping what's there.
+  const base = newProfile();
+  const history = Array.isArray(v.history) ? v.history.map((r) => ({ ...EMPTY_RECORD, ...r })) : [];
+  return { ...base, ...v, history, seen: { ...base.seen, ...(v.seen ?? {}) } } as ProfileState;
 }

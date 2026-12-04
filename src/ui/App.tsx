@@ -3,7 +3,7 @@ import { Backdrop } from './Backdrop';
 import { setSoundEnabled, unlockAudio } from './sound';
 import '../content';
 import type { Act } from '../content';
-import { awardRun, newProfile, rememberSetup, runOptions, type AwardResult, type ProfileState, type RunSetup as RunSetupChoice } from '../meta/profile';
+import { awardRun, newProfile, noteSeen, rememberSetup, runOptions, type AwardResult, type ProfileState, type RunSetup as RunSetupChoice } from '../meta/profile';
 import { newRun, stageLabel, type RunState } from '../run/run';
 import { createSkirmish } from '../run/skirmish';
 import { BattleScreen, type Settings } from './battle/BattleScreen';
@@ -11,8 +11,11 @@ import type { BattleConfig, BattleSource } from './battle/useBattle';
 import { RunScreen } from './run/RunScreen';
 import { RunSetup } from './meta/RunSetup';
 import { Unlocks } from './meta/Unlocks';
+import { Almanac } from './meta/Almanac';
 import { loadProfile, loadRun, saveProfile, saveRun } from './save';
 import { embersText } from './meta/format';
+import { Tutorial } from './puzzle/Tutorial';
+import { resetTips, useSeenTips } from './tips';
 
 // Storage keys keep the working title's prefix so saves from before the rename still load.
 const SETTINGS_KEY = 'roguelike-chess:settings';
@@ -26,7 +29,7 @@ function prefersReducedMotion(): boolean {
 }
 
 function loadSettings(): Settings {
-  const fallback: Settings = { speed: 1, reducedMotion: prefersReducedMotion(), sound: true };
+  const fallback: Settings = { speed: 1, reducedMotion: prefersReducedMotion(), sound: true, dangerMarks: true };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return fallback;
@@ -35,6 +38,7 @@ function loadSettings(): Settings {
       speed: s.speed === 1 || s.speed === 2 || s.speed === 'instant' ? s.speed : fallback.speed,
       reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : fallback.reducedMotion,
       sound: typeof s.sound === 'boolean' ? s.sound : fallback.sound,
+      dangerMarks: typeof s.dangerMarks === 'boolean' ? s.dangerMarks : fallback.dangerMarks,
     };
   } catch {
     return fallback;
@@ -53,7 +57,14 @@ function randomSeed(): string {
   return Math.random().toString(36).slice(2, 8);
 }
 
-type Screen = { kind: 'menu' } | { kind: 'run'; run: RunState } | { kind: 'skirmish'; config: BattleConfig } | { kind: 'setup' } | { kind: 'unlocks'; back: 'menu' | 'setup' };
+type Screen =
+  | { kind: 'menu' }
+  | { kind: 'run'; run: RunState }
+  | { kind: 'skirmish'; config: BattleConfig }
+  | { kind: 'setup' }
+  | { kind: 'unlocks'; back: 'menu' | 'setup' }
+  | { kind: 'tutorial' }
+  | { kind: 'almanac' };
 
 export function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -65,6 +76,7 @@ export function App() {
   const [seed, setSeed] = useState('');
   const [profile, setProfileState] = useState<ProfileState | null>(null);
   const profileRef = useRef<ProfileState | null>(null);
+  const seenTips = useSeenTips();
 
   const setProfile = (p: ProfileState) => {
     profileRef.current = p;
@@ -116,8 +128,16 @@ export function App() {
     setScreen({ kind: 'run', run });
   };
 
+  // The Almanac notes abilities, relics, modifiers and bosses as runs show them.
+  const onRunChange = (run: RunState) => {
+    const p = profileRef.current;
+    if (!p) return;
+    const next = noteSeen(p, run);
+    if (next !== p) setProfile(next);
+  };
+
   const onRunEnded = (run: RunState): AwardResult => {
-    const res = awardRun(profileRef.current ?? newProfile(), run);
+    const res = awardRun(profileRef.current ?? newProfile(), run, Date.now());
     if (!res.alreadyAwarded && res.earned > 0) setProfile(res.profile);
     return res;
   };
@@ -140,8 +160,17 @@ export function App() {
         onExit={() => setScreen({ kind: 'menu' })}
         onNewRun={() => setScreen({ kind: 'setup' })}
         onRunEnded={onRunEnded}
+        onRunChange={onRunChange}
       />
     );
+  }
+
+  if (screen.kind === 'almanac' && profile) {
+    return <Almanac profile={profile} onBack={() => setScreen({ kind: 'menu' })} />;
+  }
+
+  if (screen.kind === 'tutorial') {
+    return <Tutorial settings={settings} onSettings={updateSettings} onDone={() => setScreen({ kind: 'menu' })} onStartRun={() => setScreen({ kind: 'setup' })} />;
   }
 
   if (screen.kind === 'skirmish') {
@@ -160,25 +189,47 @@ export function App() {
         </p>
       )}
 
+      {!seenTips.has('tutorial') && !saved && (
+        <section className="panel callout">
+          <p>
+            <strong>New here?</strong> Learn the basics in three one-move lessons (about a minute).
+          </p>
+          <button type="button" className="primary" onClick={() => setScreen({ kind: 'tutorial' })}>
+            How to play
+          </button>
+        </section>
+      )}
+
       <section className="menu-run">
         {saved && (
           <button type="button" className="primary" onClick={() => setScreen({ kind: 'run', run: saved })}>
             Continue run ·{' '}
-            {saved.phase === 'battle'
-              ? stageLabel(saved)
-              : saved.phase === 'camp'
-                ? `Camp before ${stageLabel(saved)}`
-                : saved.phase === 'reward'
-                  ? 'Choose a reward'
-                  : 'See results'}
+            {saved.phase === 'won' || saved.phase === 'lost' ? 'See results' : saved.phase === 'reward' ? 'Choose a reward' : saved.phase === 'puzzle' ? 'Puzzle' : stageLabel(saved)}
           </button>
         )}
-        <button type="button" className={saved ? '' : 'primary'} disabled={!profile} onClick={() => setScreen({ kind: 'setup' })}>
+        <button type="button" className={saved || !seenTips.has('tutorial') ? '' : 'primary'} disabled={!profile} onClick={() => setScreen({ kind: 'setup' })}>
           {saved ? 'Start a new run (replaces the saved one)' : 'New run'}
         </button>
-        <button type="button" disabled={!profile} onClick={() => setScreen({ kind: 'unlocks', back: 'menu' })}>
-          Unlocks
-        </button>
+        <div className="row menu-pair">
+          <button type="button" disabled={!profile} onClick={() => setScreen({ kind: 'unlocks', back: 'menu' })}>
+            Unlocks
+          </button>
+          <button type="button" disabled={!profile} onClick={() => setScreen({ kind: 'almanac' })}>
+            Almanac
+          </button>
+        </div>
+        <div className="row wrap menu-help">
+          {(seenTips.has('tutorial') || saved) && (
+            <button type="button" className="ghost" onClick={() => setScreen({ kind: 'tutorial' })}>
+              How to play
+            </button>
+          )}
+          {seenTips.size > (seenTips.has('tutorial') ? 1 : 0) && (
+            <button type="button" className="ghost" onClick={resetTips}>
+              Show tips again
+            </button>
+          )}
+        </div>
       </section>
 
       <details className="quick-play">
