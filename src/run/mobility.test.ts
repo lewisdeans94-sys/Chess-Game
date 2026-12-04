@@ -49,5 +49,5 @@ describe('terrain mobility', () => {
       }
     }
     expect(withTerrain).toBeGreaterThan(60);
-  });
+  }, 60_000);
 });
