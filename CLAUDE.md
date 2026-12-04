@@ -129,7 +129,7 @@ docs/
 | `ui/battle/view.ts` | Pure: board view model updated event by event; event durations. |
 | `ui/battle/describe.ts` | Pure: battle-log text for events and statuses. |
 | `ui/battle/fog.ts` | Pure: Fog of War visibility (display only). |
-| `ui/battle/previews.ts` | Pure: gold a capture would pay (`captureGold`, via the engine) and danger marks (`dangerSquares`). |
+| `run/previews.ts` | Pure: gold a capture would pay (`captureGold`, via the engine) and danger marks (`dangerSquares`). |
 | `ui/battle/Board.tsx`, `BattleScreen.tsx` | SVG board (tap, long-press/right-click info, gold tags, danger marks) and the battle screen: side panel on wide landscape screens; on phones a status strip, the board, one context line and a thumb bar (Shop, Pieces, Log, Menu) opening bottom sheets. |
 | `ui/styles.css` | Theme tokens (dark default, light variant), pixel buttons/chips/cards, layout, effects, reduced-motion rules. |
 

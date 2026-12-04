@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { movesFrom, pos, sq } from '../../content/testing';
+import { movesFrom, pos, sq } from '../content/testing';
 import { captureGold, dangerSquares } from './previews';
 
 describe('capture gold preview', () => {

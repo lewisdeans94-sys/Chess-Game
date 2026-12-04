@@ -7,7 +7,7 @@ import { PixelItem } from '../PixelArt';
 import { Board, PieceIcon } from './Board';
 import { statusText } from './describe';
 import { visibleSquares } from './fog';
-import { dangerSquares } from './previews';
+import { dangerSquares } from '../../run/previews';
 import { useBattle, type BattleSource } from './useBattle';
 import type { AnimationSpeed } from './view';
 

@@ -6,7 +6,7 @@ import { answer, groupMoves, nextQuestion, type Answer, type Question } from './
 import { soundForEvent } from '../../theme';
 import { playSound } from '../sound';
 import { describeEvent } from './describe';
-import { captureGoldBySquare } from './previews';
+import { captureGoldBySquare } from '../../run/previews';
 import { visibleSquares } from './fog';
 import { applyEventToView, scaledDuration, viewFromState, type AnimationSpeed, type View } from './view';
 

@@ -1,4 +1,4 @@
-import { advance, legalMoves, type GameState, type Move, type Square } from '../../engine';
+import { advance, legalMoves, type GameState, type Move, type Square } from '../engine';
 
 /**
  * Board previews (pure): what a capture would pay, and which of the player's pieces are in danger.
