@@ -337,6 +337,11 @@ export class World {
     const p = this.worldOf(b, ch.local);
     this.emit(Ev.Blast, p, this.d.mat[ch.cell]!, 1, 0, ch.cell);
     const RAD = 4.2;
+    // A cutting charge pulverises what it is strapped to; everything further out is cracked and shoved.
+    const near: { c: number; D: number }[] = [];
+    for (let c = 0; c < this.d.n; c++) if (this.bodyOf[c]) { const q = this.cellPos(c), D = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (c === ch.cell || D < 0.62) near.push({ c, D: c === ch.cell ? 0 : D }); }
+    near.sort((a, k) => a.D - k.D);
+    for (const { c } of near.slice(0, 4)) this.crush(c);
     const touched = new Set<Body>();
     for (let c = 0; c < this.d.n; c++) {
       const cb = this.bodyOf[c];
@@ -749,7 +754,13 @@ export class World {
     let moving = 0;
     for (const b of this.bodies) if (!b.anchored && !b.rb.isSleeping()) moving++;
     let up = 0;
-    for (let c = 0; c < this.d.n; c++) { const b = this.bodyOf[c]; if (b?.anchored) up += this.d.mass[c]!; }
+    // Standing means still about where it was built, whether or not cracks run through it.
+    for (let c = 0; c < this.d.n; c++) {
+      const b = this.bodyOf[c];
+      if (!b) continue;
+      const p = b.anchored ? null : this.cellPos(c), o = this.d.c;
+      if (!p || Math.hypot(p[0] - o[c * 3]!, p[1] - o[c * 3 + 1]!, p[2] - o[c * 3 + 2]!) < 0.7) up += this.d.mass[c]!;
+    }
     return { moving, bodies: this.bodies.size, standing: up };
   }
 }

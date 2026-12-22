@@ -100,13 +100,13 @@ const DUST_F = /* glsl */ `
 #define NO_SHADE
 ${LIGHT}
 in vec2 vQ; in vec3 vLit; in vec4 vC; in vec3 vM; in float vZ; in vec3 vW; out vec4 o; uniform sampler2D tD; uniform vec4 uK; uniform highp sampler2DArray tNrm;
-void main(){ float d=dot(vQ,vQ); if(d>1.) discard; vec2 q=vQ*.20+vec2(vM.x*7.3,vM.x*3.1); vec2 w=texture(tNrm,vec3(q*.6+vM.z*.018,1.)).xy-.5; float n=texture(tNrm,vec3(q+w*.10+vM.z*.012,1.)).w*.6+texture(tNrm,vec3(q*2.3-w*.12,1.)).w*.4;
-  float dens=smoothstep(1.,.05,d+(.52-n)*1.5); dens*=dens; float z=texture(tD,gl_FragCoord.xy/vec2(textureSize(tD,0))).r; float scene=uK.x*uK.y/(uK.y-z*(uK.y-uK.x)); float soft=clamp((scene-vZ)/(.35+.0*vZ),0.,1.)*smoothstep(.6,2.4,vZ);
+void main(){ float d=dot(vQ,vQ); if(d>1.) discard; vec2 q=vQ*.26+vec2(vM.x*7.3,vM.x*3.1); vec2 w=texture(tNrm,vec3(q*.6+vM.z*.018,1.)).xy-.5; float n=texture(tNrm,vec3(q+w*.10+vM.z*.012,1.)).w*.6+texture(tNrm,vec3(q*2.3-w*.12,1.)).w*.4;
+  float dens=smoothstep(.98,.0,d*.9+(.56-n)*2.3)*smoothstep(1.,.55,d); float z=texture(tD,gl_FragCoord.xy/vec2(textureSize(tD,0))).r; float scene=uK.x*uK.y/(uK.y-z*(uK.y-uK.x)); float soft=clamp((scene-vZ)/(.35+.0*vZ),0.,1.)*smoothstep(.6,2.4,vZ);
   float a=vC.a*dens*soft; if(a<.003) discard; float shape=mix(.80,1.16,n)*(1.+.18*dot(vQ,normalize(vec2(-.7,.7)))); vec3 c=vC.rgb*vLit*shape*1.12; c+=vec3(9.,3.2,.75)*vM.y*vM.y*smoothstep(.25,.8,dens*n*1.8); c=mix(c,hazeCol(normalize(vW-cameraPosition)),hazeAmt(cameraPosition,vW)); o=vec4(c*a,a); }`;
 
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; s0: number; s1: number; a: number; age: number; life: number; rot: number; spin: number; seed: number; hot: number; col: V3; fall: number }
 
-const TONE: Record<number, V3> = { [Mat.Concrete]: [0.62, 0.595, 0.55], [Mat.Brick]: [0.60, 0.49, 0.42], [Mat.Timber]: [0.52, 0.44, 0.34], [Mat.Steel]: [0.40, 0.36, 0.33], [Mat.Glass]: [0.7, 0.72, 0.7] };
+const TONE: Record<number, V3> = { [Mat.Concrete]: [0.62, 0.595, 0.55], [Mat.Brick]: [0.595, 0.515, 0.455], [Mat.Timber]: [0.52, 0.44, 0.34], [Mat.Steel]: [0.40, 0.36, 0.33], [Mat.Glass]: [0.7, 0.72, 0.7] };
 
 export class Fx {
   private readonly crumbs: Scraps; private readonly splinters: Scraps; private readonly shards: Scraps;

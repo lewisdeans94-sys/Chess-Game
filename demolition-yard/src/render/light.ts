@@ -53,7 +53,7 @@ export class LightRig {
     const up = new THREE.Vector3(0, 0, 0);
     rad.forEach((c, i) => up.add(new THREE.Vector3(c.x, c.y, c.z).multiplyScalar(dirs[i]!.y * ((2 * Math.PI) / SKY_DIRS))));
     // The photo's light is warm and dim; the sun is balanced against it for a soft, hazy look.
-    const sun = new THREE.Vector3(1.0, 0.80, 0.58).multiplyScalar(((up.x + up.y + up.z) / 3) * 3.7);
+    const sun = new THREE.Vector3(1.0, 0.79, 0.55).multiplyScalar(((up.x + up.y + up.z) / 3) * 4.1);
     const bounce = sun.clone().multiplyScalar(Math.sin(SUN_EL) * 0.75).add(up).multiply(new THREE.Vector3(0.30, 0.27, 0.235)).multiplyScalar(1 / Math.PI);
     this.u = {
       tSun: { value: this.sunRT.depthTexture }, uSunM: { value: new THREE.Matrix4() }, uSunDir: { value: this.sunDir }, uSunCol: { value: sun }, uSunSpan: { value: new THREE.Vector3() },

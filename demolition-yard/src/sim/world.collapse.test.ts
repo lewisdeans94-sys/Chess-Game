@@ -24,3 +24,14 @@ describe('collapse', () => {
   });
 
 });
+
+it('charges on one side of the chimney bring it down towards that side', () => {
+  const w = make('chimney');
+  for (let i = -2; i <= 2; i++) { const a = i * 0.42; w.command({ t: 'charge', o: [Math.sin(a) * 6, 1.3, Math.cos(a) * 6], d: [-Math.sin(a), 0, -Math.cos(a)] }); }
+  w.command({ t: 'detonate' });
+  for (let i = 0; i < 540; i++) { w.events = []; w.step(); }
+  let z = 0, m = 0;
+  for (let c = 0; c < w.d.n; c++) if (w.bodyOf[c] && w.d.c[c * 3 + 1]! > 10) { z += w.cellPos(c)[2] * w.d.mass[c]!; m += w.d.mass[c]!; }
+  // Felled like a tree: the top lands well out on the blasted side.
+  expect(z / m).toBeGreaterThan(12); expect(w.stats().standing).toBeLessThan(40000);
+}, 60000);

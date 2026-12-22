@@ -57,7 +57,7 @@ export class Orbit {
   /** Frames a structure for the current screen shape. */
   frame(height: number, radius: number, aspect: number, fov: number, snap: boolean) {
     const v = Math.tan((fov * Math.PI) / 360), need = Math.max((height * 0.62 + 1.6) / v, (radius * 0.86 + 1) / (v * aspect));
-    this.goal.dist = Math.min(56, need * 0.98 + radius * 0.55);
+    this.goal.dist = Math.min(58, need * (aspect < 1 ? 1.1 : 0.98) + radius * 0.55);
     this.goal.az = 0.57; this.goal.el = height > 12 ? 0.05 : 0.15;
     this.goal.t.set(0, height * 0.46, 0);
     if (snap) { this.az = this.goal.az - 0.35; this.el = this.goal.el + 0.12; this.dist = this.goal.dist * 1.12; this.target.copy(this.goal.t); }

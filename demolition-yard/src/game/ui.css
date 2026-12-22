@@ -17,14 +17,14 @@ header { display: flex; justify-content: space-between; align-items: flex-start;
 .load { height: 4px; border-radius: 2px; background: rgba(60, 54, 45, .16); overflow: hidden; }
 #bar { display: block; height: 100%; width: 100%; background: var(--on); border-radius: 2px; transform-origin: left; }
 #tonnes { display: block; margin-top: 6px; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.side { display: flex; padding: 4px; }
+.side { display: flex; padding: 4px; gap: 2px; }
 .side button, #tools button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 9px; font-size: 12px; color: var(--soft); }
 .side button { width: 58px; height: 52px; }
 .side button[aria-pressed="true"]:not(#sound) { color: #fbf8f2; background: var(--on); }
 #sound[aria-pressed="false"] { opacity: .5; }
 footer { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #tools { display: flex; padding: 5px; gap: 2px; max-width: 100%; }
-#tools button { width: 76px; height: 60px; font-size: 13px; }
+#tools button { width: 76px; height: 60px; font-size: 13px; white-space: nowrap; }
 #tools svg { width: 26px; height: 26px; }
 #tools button[aria-checked="true"] { background: var(--on); color: #fbf8f2; }
 @media (hover: hover) { .side button:hover, #tools button:not([aria-checked="true"]):hover { background: rgba(60, 54, 45, .09); } .side button[aria-pressed="true"]:not(#sound):hover { background: #4a453d; } }
@@ -57,5 +57,5 @@ h1 { font-size: 19px; font-weight: 600; padding: 0 12px 10px; }
   .side button { width: 44px; height: 46px; } .side span { display: none; }
   #tools { width: 100%; } #tools button { flex: 1; width: auto; min-width: 0; height: 56px; font-size: 12px; }
 }
-@media (max-height: 460px) { #ui { padding-top: 8px; padding-bottom: 8px; } footer { flex-direction: row-reverse; justify-content: center; } #tools button { height: 48px; width: 62px; } #tools svg { width: 21px; height: 21px; } }
+@media (max-height: 460px) { #ui { padding-top: 8px; padding-bottom: 8px; } footer { flex-direction: row-reverse; justify-content: center; } #tools button { height: 48px; width: 68px; font-size: 12px; } #tools svg { width: 21px; height: 21px; } }
 @media (prefers-reduced-motion: reduce) { .tap { animation-duration: .01s; } #boot { transition: none; } }

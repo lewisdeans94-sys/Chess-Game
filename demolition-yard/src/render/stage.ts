@@ -81,10 +81,12 @@ void main(){
   vec3 t=unpackN(B,mix(1.15,.04,pool)*calm); s.N=normalize(vec3(t.x,0.,t.y)+s.Ng*t.z);
   // Rough grass and weeds take over away from the working area.
   float R=length(p*vec2(1.,1.08)), gr=smoothstep(.0,.35,(R-31.)/22.+(w3-.55)*2.2+(w2-.5)*1.1); if(gr>0.){
-    vec4 G=texture(tNrm,vec3(p*.75,3.)),G2=texture(tNrm,vec3(p*.23+.4,1.)); float bl=G.w*.6+G2.w*.4; vec3 gc=mix(vec3(.070,.076,.030),vec3(.215,.180,.095),smoothstep(.35,.75,w2*.6+bl*.45))*(.55+.9*bl); gc=mix(gc,vec3(.030,.034,.020),smoothstep(72.,120.,R));
+    vec4 G=texture(tNrm,vec3(p*.75,3.)),G2=texture(tNrm,vec3(p*.23+.4,1.)); float bl=G.w*.6+G2.w*.4; vec3 gc=mix(vec3(.066,.070,.034),vec3(.215,.185,.115),smoothstep(.35,.75,w2*.6+bl*.45))*(.55+.9*bl); // Fields and hedge lines further out.
+    float fld=fract(sin(dot(floor(p*mat2(.96,.28,-.28,.96)/92.+.5),vec2(12.99,78.23)))*43758.5); float far=smoothstep(70.,130.,R); gc=mix(gc,mix(vec3(.10,.105,.045),vec3(.24,.20,.115),fld)*(.7+.6*w2),far*.8);
+    vec2 hp=abs(fract(p*mat2(.96,.28,-.28,.96)/92.+.5)-.5)*92.; float hedge=smoothstep(3.4+2.*w3,1.2,46.-max(hp.x,hp.y)+(w2-.5)*4.); gc=mix(gc,vec3(.030,.034,.018),hedge*far);
     s.albedo=mix(s.albedo,gc,gr); s.rough=mix(s.rough,.95,gr); vec2 gn=(G.xy*2.-1.)*1.3+(G2.xy*2.-1.)*.9; s.N=normalize(mix(s.N,s.Ng+vec3(gn.x,0.,gn.y)*calm,gr)); s.cavity=mix(s.cavity,(.45+.55*bl)*(1.-.8*smoothstep(45.,90.,R)),gr); }
   vec3 col=shade(vP,s,V); vec3 bd=uBlastP-vP; float b2=dot(bd,bd); col+=s.albedo*uBlastC*(max(dot(s.N,bd)/sqrt(b2+.01),0.)*.8+.2)/(1.+b2);
-  vec3 hz=haze(col,cameraPosition,vP); o=vec4(mix(hz,hazeCol(normalize(vP-cameraPosition)),smoothstep(48.,150.,length(p))*.86),1.);
+  vec3 hz=haze(col,cameraPosition,vP); o=vec4(mix(hz,hazeCol(normalize(vP-cameraPosition)),smoothstep(60.,520.,length(p)+(texture(tNrm,vec3(p*.0011,1.)).w-.5)*260.)*.93*step(60.,length(p))),1.);
 }`;
 
 const SKYF = /* glsl */ `
@@ -106,7 +108,7 @@ void main(){
   for(int i=2;i>=0;i--){ float fi=float(i); float x=a*(34.-6.*fi)+fi*37.; float base=.024+.013*fi; float t=0.;
     for(int j=0;j<2;j++){ float id=floor(x+float(j)*.5), f=fract(x+float(j)*.5)*2.-1.; float r=h(id*1.7+fi*9.+float(j)*31.), w=.62+.38*h(id+3.1); float crown=sqrt(max(1.-f*f/(w*w),0.)); t=max(t,base*(.45+.75*r)*crown); }
     vec2 lp=vec2(a,el)*vec2(150.,190.)*(1.-.2*fi); float leaf=(vn(lp)+.6*vn(lp*2.3)+.35*vn(lp*5.1))/1.95-.5; t=max(t,base*.42)+leaf*.017;
-    float m=smoothstep(.0016,-.0016,el-t); vec3 tree=mix(vec3(.050,.052,.036),vec3(.085,.065,.035),h(floor(x)))*(.9+leaf); c=mix(c,mix(tree*2.2,hazeCol(d),clamp(.36+.17*fi+.5*exp(-max(el,0.)*55.),0.,.96)),m); }
+    float m=smoothstep(.0016,-.0016,el-t); vec3 tree=mix(vec3(.050,.052,.036),vec3(.085,.065,.035),h(floor(x)))*(.9+leaf); c=mix(c,mix(tree*2.2,hazeCol(d),clamp(.40+.17*fi+.38*exp(-max(el,0.)*70.),0.,.96)),m); }
   o=vec4(c,1.);
 }`;
 
@@ -152,7 +154,7 @@ vec3 agx(vec3 v){ const mat3 M=mat3(.842479062253094,.0423282422610123,.04237565
 vec3 agxOut(vec3 v){ const mat3 I=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116); return I*v; }
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){ vec3 c=texture(tA,vUv).rgb, b=texture(tB,vUv).rgb; if(uDust>.5){ vec4 d=texture(tDust,vUv); c=c*(1.-d.a)+d.rgb; } c=mix(c,b/6.,.11); vec2 q=vUv-.5; c*=1.-dot(q,q)*.55; c*=uExp*(1.+uFlash);
-  c=agx(c); float l=dot(c,vec3(.2126,.7152,.0722)); c=l+(c-l)*1.28; c=pow(max(c,0.),vec3(1.42)); c*=mix(vec3(1.015,1.,.975),vec3(1.02,1.0,.965),l); c=max(agxOut(c),0.);
+  c=agx(c); float l=dot(c,vec3(.2126,.7152,.0722)); c=l+(c-l)*1.28; c=pow(max(c,0.),vec3(1.5)); c*=mix(vec3(1.015,1.,.975),vec3(1.02,1.0,.965),l); c=max(agxOut(c),0.);
   c+=(h(gl_FragCoord.xy+fract(uTime)*61.)-.5)*.016; o=vec4(c,1.); }`;
 
 /** Height of the yard at a point: flat where you work, an earth bank around the edge. */
@@ -167,7 +169,7 @@ function yardGround() {
   const rs = [0];
   for (let r = 2; r < 34; r += 4) rs.push(r);
   for (let r = 34; r < 80; r += 1.5) rs.push(r);
-  for (let r = 80; r < 160; r *= 1.12) rs.push(r);
+  for (let r = 80; r < 640; r *= 1.12) rs.push(r);
   const A = 144, p: number[] = [], idx: number[] = [];
   rs.forEach((r, i) => { for (let k = 0; k <= A; k++) { const a = (k / A) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; p.push(x, groundHeight(x, z), z); if (i && k) { const q = i * (A + 1) + k; idx.push(q, q - A - 1, q - 1, q - 1, q - A - 1, q - A - 2); } } });
   const g = new THREE.BufferGeometry();
@@ -189,7 +191,7 @@ export class Stage {
   /** near, far, focal length, 1/aspect: shared with the dust shader. */
   readonly lens = { value: new THREE.Vector4() };
   dust: { scene: THREE.Scene; mat: THREE.ShaderMaterial; active: () => boolean } | null = null;
-  exposure = 2;
+  exposure = 2.5;
   flash = 0;
   private poseTex!: THREE.DataTexture;
   private poseData!: Float32Array;
