@@ -187,7 +187,7 @@ export class World {
 
   private initBall() {
     const { R } = this, r = this.wb.r;
-    this.wb.pivot = [-6, Math.max(13, this.top + 5), 11];
+    this.wb.pivot = [-7.5, Math.max(13, this.top + 5.5), 9.5];
     this.wb.len = this.wb.pivot[1] - 2.2;
     const [x, y, z] = this.wb.pivot;
     this.pivotRb = this.w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y, z));
@@ -199,6 +199,13 @@ export class World {
   }
   private hang() {
     this.rope = this.w.createImpulseJoint(this.R.JointData.rope(this.wb.len, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }), this.pivotRb, this.ball.rb, true);
+  }
+  /** True while the wrecking ball or anything it hit is still moving noticeably. */
+  get lively() {
+    if (this.wb.state === 'wind' || this.fixed.awake || this.fuse.length || this.kick.size) return true;
+    for (const b of this.ballList()) { const v = b.rb.linvel(); if (!b.rb.isSleeping() && Math.hypot(v.x, v.y, v.z) > 0.04) return true; }
+    for (const b of this.bodies) if (!b.anchored && !b.rb.isSleeping()) return true;
+    return false;
   }
   ballPos(): V3 { const t = this.ball.rb.translation(); return [t.x, t.y, t.z]; }
 
@@ -235,9 +242,11 @@ export class World {
   swing(p: V3, dir: V3, power: number) {
     const l = Math.hypot(dir[0], dir[2]) || 1, d: V3 = [dir[0] / l, 0, dir[2] / l], r = this.wb.r;
     const py = Math.max(r + 0.12, p[1]);
-    const len = Math.min(30, Math.max(9, this.top - py + 5));
+    // The crane's jib stays at one height, so the cable length follows from where you aim.
+    const len = Math.max(4, this.wb.pivot[1] - py);
     const pivot: V3 = [p[0] - d[0] * r * 0.9, py + len, p[2] - d[2] * r * 0.9];
-    const a = 0.45 + power * 0.75;
+    // Real wrecking balls arrive at 5 to 12 m/s. Pick the wind-back angle that gives that at the bottom of the arc.
+    const v = 4 + power * 8.5, a = Math.acos(Math.max(0.12, 1 - (v * v) / (2 * G * len)));
     const start: V3 = [pivot[0] - d[0] * Math.sin(a) * len, pivot[1] - Math.cos(a) * len, pivot[2] - d[2] * Math.sin(a) * len];
     if (this.rope) { this.w.removeImpulseJoint(this.rope, false); this.rope = null; }
     const b = this.ballPos();
@@ -282,6 +291,11 @@ export class World {
   }
   private reindexBalls() { this.balls.forEach((b, i) => this.byHandle.set(b.rb.collider(0).handle, -3 - i)); }
   ballList(): Ball[] { return [this.ball, ...this.balls]; }
+
+  chargePos(ch: Charge): { p: V3; n: V3 } | null {
+    const b = this.bodyOf[ch.cell];
+    return b ? { p: this.worldOf(b, ch.local), n: rot(b.rb.rotation(), ch.n) } : null;
+  }
 
   /** Removes one piece entirely (cut out, or pulverised). */
   crush(c: number) {
@@ -490,6 +504,7 @@ export class World {
       }
       const mv = lat.solve(b.cells, b.bonds, H, b.cells.length > 60 ? 22 : 14, 1e-4);
       const dead = lat.check(b.cells, b.bonds, 1 / (H * H));
+      if (!b.anchored) this.centre(b);
       if (b.anchored) {
         b.quiet = mv < 0.0015 && !list.length ? b.quiet + 1 : 0;
         if (b.quiet > 30) b.awake = false; else b.awake = true;
@@ -507,7 +522,8 @@ export class World {
 
   /**
    * Rapier treats the standing structure as immovable. A piece can only push back as hard as its bonds allow, so
-   * whatever a contact force exceeds that by is handed back to the body that hit it.
+   * whatever a contact force exceeds that by is handed back to the body that hit it. A crack opens in a few
+   * milliseconds, not a whole time step, so only part of the resisting impulse counts.
    */
   private limitImpacts(contacts: Contact[]) {
     const back = new Map<Body | Ball, V3>();
@@ -517,7 +533,7 @@ export class World {
       const F = Math.hypot(k.fx, k.fy, k.fz);
       const cap = this.d.mat[k.cell] === Mat.Glass ? 1500 : 1.3 * this.lat.localCapacity(k.cell, k.fx, k.fy, k.fz);
       if (F <= cap) continue;
-      const s = ((1 - cap / F) * H) / o.mass, v = back.get(o) ?? [0, 0, 0];
+      const s = ((1 - (0.3 * cap) / F) * H) / o.mass, v = back.get(o) ?? [0, 0, 0];
       back.set(o, [v[0] + k.fx * s, v[1] + k.fy * s, v[2] + k.fz * s]);
     }
     for (const [o, d] of back) {
@@ -548,6 +564,29 @@ export class World {
       f[o + 1]! -= m * (fy / b.mass + az * rx - ax * rz + w[1] * wr - ry * ww);
       f[o + 2]! -= m * (fz / b.mass + ax * ry - ay * rx + w[2] * wr - rz * ww);
       for (let k = 0; k < 3; k++) f[o + 3 + k]! -= this.d.inertia[i * 3 + k]! * (k === 0 ? ax : k === 1 ? ay : az);
+    }
+  }
+
+  /**
+   * Bending is measured relative to the rigid body, so a loose chunk's bending must have no net shift or spin of its
+   * own. Without this the solver's rounding slowly carries the drawn pieces away from the simulated ones.
+   */
+  private centre(b: Body) {
+    const { c, mass, inertia } = this.d, I = b.iinv;
+    for (const a of [this.lat.x, this.lat.v]) {
+      let mx = 0, my = 0, mz = 0, lx = 0, ly = 0, lz = 0;
+      for (const i of b.cells) { const o = i * 6, m = mass[i]!; mx += m * a[o]!; my += m * a[o + 1]!; mz += m * a[o + 2]!; }
+      mx /= b.mass; my /= b.mass; mz /= b.mass;
+      for (const i of b.cells) {
+        const o = i * 6, m = mass[i]!, rx = c[i * 3]! - b.com[0], ry = c[i * 3 + 1]! - b.com[1], rz = c[i * 3 + 2]! - b.com[2], x = a[o]! - mx, y = a[o + 1]! - my, z = a[o + 2]! - mz;
+        lx += m * (ry * z - rz * y) + inertia[i * 3]! * a[o + 3]!; ly += m * (rz * x - rx * z) + inertia[i * 3 + 1]! * a[o + 4]!; lz += m * (rx * y - ry * x) + inertia[i * 3 + 2]! * a[o + 5]!;
+      }
+      const wx = I[0]! * lx + I[1]! * ly + I[2]! * lz, wy = I[3]! * lx + I[4]! * ly + I[5]! * lz, wz = I[6]! * lx + I[7]! * ly + I[8]! * lz;
+      for (const i of b.cells) {
+        const o = i * 6, rx = c[i * 3]! - b.com[0], ry = c[i * 3 + 1]! - b.com[1], rz = c[i * 3 + 2]! - b.com[2];
+        a[o]! -= mx + wy * rz - wz * ry; a[o + 1]! -= my + wz * rx - wx * rz; a[o + 2]! -= mz + wx * ry - wy * rx;
+        a[o + 3]! -= wx; a[o + 4]! -= wy; a[o + 5]! -= wz;
+      }
     }
   }
 
@@ -660,7 +699,7 @@ export class World {
       if (vn <= 0.2) continue;
       let ms = 0;
       for (const b of h.bodies) ms += b.mass;
-      const vc = Math.max(0, (o.mass * vn - h.cap * H * 0.5) / (o.mass + ms));
+      const vc = Math.max(0, (o.mass * vn - h.cap * H * 0.15) / (o.mass + ms));
       if (vc <= 0) continue;
       const share = h.part / h.all, v = o.rb.linvel(), now = v.x * n[0] + v.y * n[1] + v.z * n[2], add = Math.max(0, vc - now) * share;
       o.rb.setLinvel({ x: v.x + n[0] * add, y: v.y + n[1] * add, z: v.z + n[2] * add }, true);
@@ -690,7 +729,8 @@ export class World {
           // Elastic bending: rotate by the small angle about the piece's own centre, then shift.
           const cx = d.c[c * 3]!, cy = d.c[c * 3 + 1]!, cz = d.c[c * 3 + 2]!;
           const hx = (x[e + 3]! - x0[e + 3]!) / 2, hy = (x[e + 4]! - x0[e + 4]!) / 2, hz = (x[e + 5]! - x0[e + 5]!) / 2;
-          const a: V3 = rot(q, [cx + x[e]! - x0[e]!, cy + x[e + 1]! - x0[e + 1]!, cz + x[e + 2]! - x0[e + 2]!]);
+          const dx = x[e]! - x0[e]!, dy = x[e + 1]! - x0[e + 1]!, dz = x[e + 2]! - x0[e + 2]!, lim = b.anchored ? 1 : Math.min(1, 0.16 / (Math.hypot(dx, dy, dz) + 1e-9));
+          const a: V3 = rot(q, [cx + dx * lim, cy + dy * lim, cz + dz * lim]);
           const ix = qx + qw * hx + qy * hz - qz * hy, iy = qy + qw * hy + qz * hx - qx * hz, iz = qz + qw * hz + qx * hy - qy * hx, iw = qw - qx * hx - qy * hy - qz * hz;
           const l = 1 / Math.hypot(ix, iy, iz, iw);
           qx = ix * l; qy = iy * l; qz = iz * l; qw = iw * l;

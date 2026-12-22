@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Demolition yard</title>
+    <meta name="claude:search" content="A physics sandbox for knocking buildings down. Swing a wrecking ball, fire iron shot, place charges, cut out single pieces or shake the ground under a brick warehouse, a concrete office, a factory chimney, a steel truss bridge and a timber water tower. Every joint has a real strength, so structures bend, crack and collapse from the load they carry." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#c9cbc8" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="Demolition yard. Drag to look around, tap to use the selected tool."></canvas>
+    <div id="ui" hidden>
+      <header>
+        <div class="plate place">
+          <button id="pick" aria-haspopup="dialog" aria-expanded="false"><span id="name"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg></button>
+          <div class="load" role="img" id="standing"><i id="bar"></i></div>
+          <span id="tonnes"></span>
+        </div>
+        <div class="plate side">
+          <button id="rebuild" title="Rebuild (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4v4h4" /></svg><span>Rebuild</span></button>
+          <button id="slow" aria-pressed="false" title="Slow motion (S)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5" /><path d="M12 9v4l2.6 1.6M10 2.8h4" /></svg><span>Slow</span></button>
+          <button id="stress" aria-pressed="false" title="Show load (L)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9m5.3 11V4m5.4 16v-8M20 20v-5" /></svg><span>Load</span></button>
+          <button id="sound" aria-pressed="true" title="Sound (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3.5L12 18V6L7.5 10zM15.5 9.2a4 4 0 0 1 0 5.6M18 6.6a7.6 7.6 0 0 1 0 10.8" /></svg><span>Sound</span></button>
+        </div>
+      </header>
+      <div id="scale" class="plate" hidden><span>Unloaded</span><i></i><span>Failing</span></div>
+      <footer>
+        <div id="opts" class="plate"></div>
+        <nav id="tools" class="plate" role="radiogroup" aria-label="Tools"></nav>
+      </footer>
+    </div>
+    <dialog id="sheet"><h1>Choose a structure</h1><div id="list"></div></dialog>
+    <div id="boot"><p>Setting up the yard</p></div>
+    <script type="module" src="/src/game/main.ts"></script>
+  </body>
+</html>
