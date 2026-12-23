@@ -1,0 +1,2 @@
+# The hand-tracking engine and its model (about 22 MB). Run `node get-tracker.mjs` to fetch them.
+vendor/

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Finger pong</title>
+<meta name="claude:search" content="Pong, the 1972 arcade table tennis game, played with one finger in front of a camera. Hold up your index finger and move it left and right to slide your bat along the bottom of the court; the computer plays the top, and first to 11 wins. White light on black glass, like an old tube screen. The camera picture is never shown, and a mouse, touch or arrow keys work too.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%230b0c0e' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23f3f6ff' d='M3 2h7v2H3zM6 12h7v2H6zM8 7h2v2H8z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-stage="ask">
+
+<header>
+  <h1>Finger pong</h1>
+  <button id="camera" hidden><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1 4h10.5v10H1zM12.6 7.7 17 5v8l-4.4-2.7z"/></svg><span></span></button>
+  <button id="sound"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1 6.3h3.4L9 2.4v13.2l-4.6-3.9H1z"/><path class="on" d="M11.2 6.2h1.6v5.6h-1.6zM14.4 4h1.6v10h-1.6z"/><path class="off" d="m11 7 1.1-1.1 2 2 2-2L17.2 7l-2 2 2 2-1.1 1.1-2-2-2 2L11 11l2-2z"/></svg><span>Sound</span></button>
+  <button id="full"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1 1h6v2H3v4H1zM11 1h6v6h-2V3h-4zM1 11h2v4h4v2H1zM15 11h2v6h-6v-2h4z"/></svg><span>Full screen</span></button>
+  <button id="pause" hidden><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2h3.5v14H4zM10.5 2H14v14h-3.5z"/></svg><span>Pause</span></button>
+  <claude-share></claude-share>
+</header>
+
+<main id="set">
+  <canvas id="screen" role="img" aria-label="The pong court"></canvas>
+
+  <div id="card">
+    <section data-for="ask">
+      <h2>Your index finger is the bat</h2>
+      <p>Hold it up and move it left and right. First to 11 wins.</p>
+      <p id="again" hidden>If you’ve just allowed the camera, press once more to start it.</p>
+      <button class="go" data-do="camera">Turn on the camera</button>
+      <button class="plain" data-do="pointer">Use a mouse or touch instead</button>
+      <p class="small">The picture is never shown, saved or sent. This page only looks for your finger in it.</p>
+    </section>
+
+    <section data-for="loading" hidden>
+      <h2>Starting the camera</h2>
+      <p>If your browser asks, allow it.</p>
+      <div id="bar" role="progressbar" aria-label="Loading the hand tracker" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <p class="small" id="percent">Loading the hand tracker</p>
+      <button class="plain" data-do="pointer">Use a mouse or touch instead</button>
+    </section>
+
+    <section data-for="find" hidden>
+      <h2 id="find">Hold up your index finger</h2>
+      <p id="hint">Point it at the ceiling, where the camera can see your whole hand.</p>
+    </section>
+
+    <section data-for="lost" hidden>
+      <h2>Hold up your finger to carry on</h2>
+      <p>The camera can’t see it. The game waits for you.</p>
+    </section>
+
+    <section data-for="paused" hidden>
+      <h2>Paused</h2>
+      <button class="go" data-do="resume">Carry on</button>
+      <button class="plain" data-do="new">Start a new game</button>
+    </section>
+
+    <section data-for="over" hidden>
+      <h2 id="result">You win</h2>
+      <p id="replay">For another game, lower your finger and raise it again.</p>
+      <button class="go" data-do="new">Play again</button>
+    </section>
+
+    <section data-for="off" hidden>
+      <h2 id="off">The camera is off</h2>
+      <p id="remedy"></p>
+      <button class="go" id="retry" data-do="camera">Turn on the camera</button>
+      <button class="plain" data-do="pointer">Use a mouse or touch instead</button>
+    </section>
+
+    <fieldset id="level" data-for="ask paused over">
+      <legend>Level</legend>
+      <label><input type="radio" name="level" id="easy" value="easy"><span>Easy</span></label>
+      <label><input type="radio" name="level" id="medium" value="medium"><span>Medium</span></label>
+      <label><input type="radio" name="level" id="hard" value="hard"><span>Hard</span></label>
+    </fieldset>
+    <label id="swap" data-for="paused" hidden><input type="checkbox" id="swapped"><span>My bat goes the wrong way: swap left and right</span></label>
+  </div>
+
+  <p id="says" role="status"></p>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
