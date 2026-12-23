@@ -41,7 +41,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 #card {
   position: absolute; left: var(--x, 0); top: var(--y, 0); width: var(--w, 100%); height: var(--h, 100%);
   display: grid; align-content: safe center; justify-items: center; gap: 10px;
-  padding: 14px clamp(14px, 4vw, 40px); overflow: auto; text-align: center;
+  padding: 12px clamp(14px, 4vw, 40px); overflow: auto; scrollbar-width: none; text-align: center;
 }
 [data-stage=play] #card, [data-stage=end] #card { visibility: hidden; }
 section { display: grid; justify-items: center; gap: 12px; max-width: 40rem; animation: lit .35s ease-out; }
@@ -89,8 +89,15 @@ section .small { max-width: 30rem; font-size: 14px; line-height: 1.45; color: va
   header button { justify-content: center; min-width: 44px; padding: 0; }
   header button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+@media (max-height: 740px) {
+  #card { gap: 4px; }
+  section { gap: 8px; }
+  h2 { font-size: clamp(26px, 4.6vmin + 4px, 36px); }
+  .go { min-height: 48px; margin-top: 4px; }
+  #level { margin: 0; }
+}
 @media (max-height: 520px) {
-  #card { gap: 2px; padding-block: 6px; }
+  #card { gap: 2px; }
   section { gap: 5px; }
   h2 { font-size: 24px; }
   section p { font-size: 15px; }

@@ -19,6 +19,8 @@ const GONE = 0.6; // seconds without a finger before the game waits
 const BACK = 0.25; // seconds it must be back for before the game goes on
 const PIXELS = 4.2e6; // the most the canvas is drawn at, so that a very large screen stays smooth
 const LIGHT = { ask: 0.24, loading: 0.24, find: 0.24, lost: 0.4, paused: 0.24, off: 0.18, over: 0.34, play: 1, end: 1 };
+const ABOVE = 0.65; // the share of the court that is clear of a hand standing on the bat
+const PADDING = 12; // above and below the words, as in the style sheet
 const SHOWING_OFF = new Set(['ask', 'loading']); // the computer plays both sides, with a hand on the lower bat
 const SEEKING = new Set(['find', 'lost']); // waiting for a finger
 
@@ -68,6 +70,7 @@ let court = null; // where it is on the page, in CSS pixels
 let roomy = true; // is there room for a hand under the words?
 let gap = [2, 2]; // where words run across the net, in court widths
 let crowded = false; // do they run across the score?
+let under = false; // or across the computer's bat?
 let light = 0;
 let batLight = 0;
 let pace = 1; // eases the game back in after a pause
@@ -304,7 +307,7 @@ function frame(ms) {
     light, hand, score, gap,
     figures: light * (crowded ? light : 1),
     ball: { x: ball.x / w, y: ball.y / H, on: stage !== 'find' && playing.phase !== 'over' },
-    cpu: { x: cpu.x / w, w: cpu.w / w },
+    cpu: { x: cpu.x / w, w: cpu.w / w, light: light * (under ? light : 1) },
     you: { x: you.x / w, w: you.w / w, light: batLight, ready: stage === 'find' ? hold.progress : 1 },
   }, dt);
 }
@@ -323,7 +326,7 @@ function layout() {
   place();
 }
 
-/** Put the words on the glass: above the hand if both fit, with the net and the score giving way to them. */
+/** Put the words on the glass: above the hand if both fit, with the rest of the picture giving way to them. */
 function place() {
   if (!court) return;
   const card = $('card');
@@ -331,18 +334,20 @@ function place() {
   set('--x', court.x);
   set('--y', court.y);
   set('--w', court.width);
-  const words = [...card.querySelectorAll('h2, p, button, legend, #level span, #swap')].filter((part) => part.offsetParent).map(box);
-  const height = Math.max(...words.map((b) => b.bottom)) - Math.min(...words.map((b) => b.top));
-  const above = court.height * 0.67;
-  roomy = height < above - 24;
+  const seen = (parts) => [...parts].filter((part) => part.offsetParent);
+  const blocks = seen(card.children).map((part) => part.getBoundingClientRect());
+  const height = Math.max(...blocks.map((b) => b.bottom)) - Math.min(...blocks.map((b) => b.top)) + PADDING * 2;
+  const above = court.height * ABOVE;
+  roomy = height <= above;
   set('--h', roomy && (SHOWING_OFF.has(stage) || SEEKING.has(stage)) ? above : court.height);
 
-  const moved = [...card.querySelectorAll('h2, p, button, legend, #level span, #swap')].filter((part) => part.offsetParent).map(box);
+  const words = seen(card.querySelectorAll('h2, p, button, legend, #level span, #swap')).map(box);
   const net = court.top + court.height / 2;
-  const across = moved.filter((b) => b.top - 6 < net && b.bottom + 6 > net);
+  const across = words.filter((b) => b.top - 6 < net && b.bottom + 6 > net);
   const at = (x) => (x - court.left) / court.width;
   gap = across.length ? [at(Math.min(...across.map((b) => b.left)) - 16), at(Math.max(...across.map((b) => b.right)) + 16)] : [2, 2];
-  crowded = moved.some((b) => at(b.left) < court.score);
+  crowded = words.some((b) => at(b.left) < court.score);
+  under = words.some((b) => b.top < court.top + court.height * 0.09);
 }
 
 /** Where an element's words are, rather than the box they are centred in. */

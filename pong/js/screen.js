@@ -97,7 +97,7 @@ function bloom(W, tall, scale, weights) {
  *                      light               how bright the picture is, 0–1: it is turned down behind words
  *                      figures             how bright the score is, 0–1
  *                      gap: [from, to]     where the net is broken, because words run across it there
- *                      ball: { x, y, on }, score: [computer, player], cpu: { x, w },
+ *                      ball: { x, y, on }, score: [computer, player], cpu: { x, w, light },
  *                      you: { x, w, light, ready }   `ready` below 1 lights only that much of the bat, from the middle
  *                      hand: { points, light } | null }   a pose from motion.js, standing on the player's bat
  * on(event)          lets a hit or a point flare up for a moment. Also takes { type: 'place' }, whenever the ball is
@@ -209,7 +209,7 @@ export function createScreen(canvas) {
       const t = b.at > a.at ? Math.min(1, Math.max(0, (when - a.at) / (b.at - a.at))) : 0;
       const between = (p, q) => p + (q - p) * t;
       const fade = Math.exp(-step / 100 / LINGER);
-      paint(bat({ x: between(a.cpu, b.cpu), w: cpu.w }, EDGE / H), fade * scene.light ** 2);
+      paint(bat({ x: between(a.cpu, b.cpu), w: cpu.w }, EDGE / H), fade * cpu.light ** 2);
       if (!(you.ready < 1)) paint(bat({ x: between(a.you, b.you), w: you.w }, 1 - EDGE / H), fade * you.light ** 2);
       if (a.ball && b.ball) paint(square(between(a.ball[0], b.ball[0]), between(a.ball[1], b.ball[1])), fade * scene.light ** 2);
     }
@@ -229,7 +229,7 @@ export function createScreen(canvas) {
   function drawHand(points, middle, floor) {
     const ys = points.map(([, y]) => y);
     const [high, low] = [Math.min(...ys), Math.max(...ys)];
-    const k = Math.min(court.h * 0.118, court.w * 0.2, (court.h * 0.29) / (low - high + 0.4));
+    const k = Math.min(court.h * 0.108, court.w * 0.2, (court.h * 0.25) / (low - high + 0.3));
     const [cx, bottom] = [sketch.width / 2, sketch.height - u * 0.3];
     const line = Math.max(1.5, u * 0.15);
     const path = (list) => { sc.beginPath(); list.forEach((i, n) => sc[n ? 'lineTo' : 'moveTo'](cx + points[i][0] * k, bottom + (points[i][1] - low - 0.2) * k)); };
@@ -297,6 +297,7 @@ export function createScreen(canvas) {
       at(scene.light);
       g.fillStyle = tone(white, white, 0);
       fill(g, ball.map((b) => grow(b, spread * Math.max(...flare.bats))));
+      at(scene.cpu.light);
       fill(g, [grow(cpu, spread * flare.bats[0])]);
       if (ready.w < you.w) { at(scene.you.light * 0.3); fill(g, [you]); }
       at(scene.you.light);
